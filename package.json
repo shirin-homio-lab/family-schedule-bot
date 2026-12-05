@@ -3,10 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "description": "Семейный бот расписания для MAX (бот + мини-приложение админки)",
+  "engines": {
+    "node": ">=20.19"
+  },
   "scripts": {
-    "install:all": "npm --prefix apps/family-schedule-bot install && npm --prefix apps/family-schedule-admin install",
-    "build": "npm --prefix apps/family-schedule-admin run build && npm --prefix apps/family-schedule-bot run build",
-    "start": "node apps/family-schedule-bot/dist/index.js",
+    "build": "npm --prefix apps/family-schedule-admin install && npm --prefix apps/family-schedule-admin run build && npm --prefix apps/family-schedule-bot install && npm --prefix apps/family-schedule-bot run build && node scripts/prepare-dist.mjs",
+    "start": "node dist/index.js",
     "test": "npm --prefix apps/family-schedule-bot test"
+  },
+  "dependencies": {
+    "@maxhub/max-bot-api": "^0.3.1",
+    "fastify": "^5.2.0",
+    "pino": "^9.5.0"
   }
 }

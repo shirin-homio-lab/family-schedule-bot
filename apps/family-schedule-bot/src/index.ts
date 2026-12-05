@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { existsSync } from 'node:fs';
 import Fastify from 'fastify';
 import { loadConfig } from './config/index.js';
 import { logger } from './config/logger.js';
@@ -71,7 +72,12 @@ async function main(): Promise<void> {
   const app = Fastify({ logger: false });
   app.get('/healthz', async () => ({ status: 'ok' }));
   registerAdminApi(app, { cfg, db, persons, groups, scheduler, sender, botInfo });
-  registerStatic(app, process.env.ADMIN_DIST ?? join(appRoot, '..', 'family-schedule-admin', 'dist'));
+  const adminDist =
+    process.env.ADMIN_DIST ??
+    (existsSync(join(appRoot, 'admin-dist'))
+      ? join(appRoot, 'admin-dist')
+      : join(appRoot, '..', 'family-schedule-admin', 'dist'));
+  registerStatic(app, adminDist);
 
   Object.assign(botInfo, await startTransport(bot, cfg, app));
   await app.listen({ port: cfg.port, host: '0.0.0.0' });
