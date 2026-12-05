@@ -1,0 +1,100 @@
+:root {
+  color-scheme: light dark;
+  font-family: -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+body {
+  margin: 0;
+  padding: 12px;
+}
+h1 {
+  font-size: 20px;
+}
+h2 {
+  font-size: 16px;
+  margin: 16px 0 8px;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.tabs button {
+  padding: 6px 12px;
+  border: 1px solid #8884;
+  border-radius: 16px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.tabs button.active {
+  background: #4c8dff;
+  border-color: #4c8dff;
+  color: #fff;
+}
+.card {
+  border: 1px solid #8883;
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  opacity: 0.9;
+}
+input,
+select {
+  padding: 6px 8px;
+  border: 1px solid #8885;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+}
+button.action {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 8px;
+  background: #4c8dff;
+  color: #fff;
+  cursor: pointer;
+}
+button.danger {
+  background: #d64545;
+}
+button.plain {
+  background: transparent;
+  border: 1px solid #8885;
+  color: inherit;
+}
+.error {
+  background: #d6454522;
+  border: 1px solid #d64545;
+  border-radius: 8px;
+  padding: 8px;
+  margin: 8px 0;
+}
+.muted {
+  opacity: 0.6;
+  font-size: 12px;
+}
+.day {
+  margin-bottom: 12px;
+}
+.day-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.pending {
+  color: #c90;
+}

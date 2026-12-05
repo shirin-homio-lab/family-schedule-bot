@@ -1,0 +1,20 @@
+{
+  "integration": "speckit",
+  "version": "1.4.7",
+  "installed_at": "2026-12-03T20:20:34.626476+00:00",
+  "files": {
+    ".specify/scripts/powershell/check-prerequisites.ps1": "66b72ae3054eafd917c85916faa722866278d57fc12ea2e55ff6a75d0c77e88a",
+    ".specify/scripts/powershell/common.ps1": "9e9777b51a4195352db17a3642b6442483a201a6886b85b487a059691f4f8c87",
+    ".specify/scripts/powershell/create-new-feature.ps1": "7d9089780ebfa314270e8d7e52e74415b60be6a1e2dd5806237185b435efbcdc",
+    ".specify/scripts/powershell/resolve-template.ps1": "e87810c30c8ccc15ef07a14836942a3190060ea1e17234cabfc29a273f2a46dc",
+    ".specify/scripts/powershell/setup-plan.ps1": "d3258fad7e108cf249176377da346cff8ed9beb5a3691274907cbe21a3503ec1",
+    ".specify/scripts/powershell/setup-tasks.ps1": "04c55fe0753bf8132edf832e3b94a89c0a9c682071c766f00b904884b8b62072",
+    ".specify/scripts/powershell/markdown_sections.py": "2611930fa22f3a7747ed465e45c410a65c8f5afb0451b6bea96a6dbc9b7954f3",
+    ".specify/templates/checklist-template.md": "aab3ebbd1bb10f05e475b664ad52f376b950219233f0db9c6934328b7d86b30e",
+    ".specify/templates/constitution-template.md": "ce7549540fa45543cca797a150201d868e64495fdff39dc38246fb17bd4024b3",
+    ".specify/templates/plan-template.md": "16c9ab45a530ab03e38706f2f437829100cb307dbb8070748f8ec1d8b8904b3f",
+    ".specify/templates/spec-template.md": "3945437fc35cd30a5b2bf7beea680337c3516826d3efa5a6b92c4a7eca1ba28e",
+    ".specify/templates/tasks-template.md": "25e3c43e94f4a9c6320a1253112aab541379aaf245f2f6930e15d4b2b38db200",
+    ".specify/.gitignore": "0a61c5378b0bb2e0f85babff99c8b166f2170a2c12378cd17d929aa19296ec88"
+  }
+}

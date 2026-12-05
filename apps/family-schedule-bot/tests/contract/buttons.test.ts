@@ -1,0 +1,105 @@
+import { describe, expect, it, beforeEach } from 'vitest';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { openDatabase, runMigrations, type Db } from '../../src/storage/db.js';
+import { PersonsRepo } from '../../src/storage/repositories/persons.js';
+import { GroupsRepo } from '../../src/storage/repositories/groups.js';
+import { buildMainMenu, buildQueryResponse, buildGroupScope, MAIN_MENU_ROWS } from '../../src/bot/query.js';
+import { todayInTz, weekdayOf } from '../../src/core/time.js';
+
+const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), '../../migrations');
+
+function respond(db: Db, groupId: string, payload: string) {
+  return buildQueryResponse(db, buildGroupScope(db, groupId, 'Europe/Moscow'), payload);
+}
+
+let db: Db;
+let persons: PersonsRepo;
+let groups: GroupsRepo;
+let groupId: string;
+let mashaId: string;
+let papaId: string;
+
+beforeEach(() => {
+  db = openDatabase(':memory:');
+  runMigrations(db, migrationsDir);
+  persons = new PersonsRepo(db);
+  groups = new GroupsRepo(db);
+  groupId = groups.upsertByChatId(100).id;
+  mashaId = persons.create({ name: 'Маша', binding_status: 'active' }).id;
+  papaId = persons.create({ name: 'Папа', binding_status: 'active' }).id;
+
+  const today = todayInTz('Europe/Moscow');
+  const wd = weekdayOf(today);
+  const eventId = randomUUID();
+  db.prepare(
+    `INSERT INTO events (id, person_id, title, type, kind, all_day, start_time, end_time)
+     VALUES (?, ?, 'Плавание', 'club', 'recurring', 0, '17:00', '18:30')`,
+  ).run(eventId, mashaId);
+  db.prepare(
+    'INSERT INTO event_recurrences (id, event_id, weekday, week_parity) VALUES (?, ?, ?, ?)',
+  ).run(randomUUID(), eventId, wd, 'any');
+});
+
+describe('commandPattern (групповые упоминания MAX)', () => {
+  it('matches plain, mention-suffixed and mention-prefixed commands', async () => {
+    const { commandPattern } = await import('../../src/bot/handlers/scheduleQuery.js');
+    const re = commandPattern('menu');
+    expect(re.test('/menu')).toBe(true);
+    expect(re.test('/menu@se15266037_bot')).toBe(true);
+    expect(re.test('@se15266037_bot /menu')).toBe(true);
+    expect(re.test('/menux')).toBe(false);
+    expect(re.test('обычный текст')).toBe(false);
+  });
+});
+
+describe('bot UX contract (contracts/bot-ux.md)', () => {
+  it('main menu matches the contract', () => {
+    const menu = buildMainMenu();
+    expect(menu.rows).toEqual(MAIN_MENU_ROWS);
+    const flat = menu.rows!.flat().map((b) => b.text);
+    expect(flat).toEqual(['Сегодня', 'Завтра', 'Неделя', 'Выбрать члена семьи']);
+  });
+
+  it('q:today returns today summary with all visible persons', () => {
+    const response = respond(db, groupId, 'q:today');
+    expect(response.text).toContain('**Сегодня,');
+    expect(response.text).toContain('**Маша**');
+    expect(response.text).toContain('Плавание — 17:00–18:30');
+  });
+
+  it('q:pick lists only visible persons', () => {
+    db.prepare('INSERT INTO group_visibility (group_id, person_id, visible) VALUES (?, ?, 0)').run(
+      groupId,
+      papaId,
+    );
+    const response = respond(db, groupId, 'q:pick');
+    const names = response.rows!.flat().map((b) => b.text);
+    expect(names).toContain('Маша');
+    expect(names).not.toContain('Папа');
+  });
+
+  it('person flow: p:<id> → period buttons → person week summary', () => {
+    const pick = respond(db, groupId, `p:${mashaId}`);
+    expect(pick.text).toContain('Маша');
+    const week = respond(db, groupId, `q:week:${mashaId}`);
+    expect(week.text).toContain('Плавание');
+    expect(week.text).not.toContain('**Папа**');
+  });
+
+  it('hides hidden person schedule even by direct payload', () => {
+    db.prepare('INSERT INTO group_visibility (group_id, person_id, visible) VALUES (?, ?, 0)').run(
+      groupId,
+      papaId,
+    );
+    const response = respond(db, groupId, `p:${papaId}`);
+    expect(response.text).toBe('Этот человек недоступен.');
+  });
+
+  it('empty day returns friendly text', () => {
+    db.prepare('UPDATE events SET active = 0').run();
+    const response = respond(db, groupId, 'q:today');
+    expect(response.text).toContain('Событий нет');
+  });
+});
