@@ -19,6 +19,7 @@ FROM node:22-alpine
 RUN apk add --no-cache ca-certificates curl \
     && mkdir -p /etc/ssl/mincifry \
     && curl -fsSL https://gu-st.ru/content/Other/doc/russian_trusted_root_ca.cer -o /etc/ssl/mincifry/russian_trusted_root_ca.pem \
+    && printf '\n' >> /etc/ssl/mincifry/russian_trusted_root_ca.pem \
     && curl -fsSL https://gu-st.ru/content/Other/doc/russian_trusted_sub_ca.cer >> /etc/ssl/mincifry/russian_trusted_root_ca.pem
 # platform-api2.max.ru подписан корнем Минцифры — доверяем ему через NODE_EXTRA_CA_CERTS.
 # Проверка TLS нигде не отключается (конституция, принцип IV).
