@@ -112,4 +112,12 @@ describe('splitText', () => {
     }
     expect(chunks.join('\n')).toBe(text);
   });
+
+  it('keeps day and person blocks intact when possible', () => {
+    const first = `**7 декабря (пн)**\n\n**Маша**\n• ${'x'.repeat(3950)}`;
+    const second = `**8 декабря (вт)**\n\n**Папа**\n• Работа — 09:00–18:00`;
+    const chunks = splitText(`${first}\n\n${second}`);
+    expect(chunks).toEqual([first, second]);
+    for (const chunk of chunks) expect(chunk.length).toBeLessThanOrEqual(4000);
+  });
 });

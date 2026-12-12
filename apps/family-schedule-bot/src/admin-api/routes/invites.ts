@@ -58,7 +58,13 @@ export function registerBindingsRoutes(
     persons
       .list(true)
       .filter((p) => p.binding_status === 'pending' && p.active === 1)
-      .map((p) => ({ person_id: p.id, suggested_name: p.name, max_user_id: p.max_user_id })),
+      .map((p) => ({
+        person_id: p.id,
+        suggested_name: p.name,
+        max_user_id: p.max_user_id,
+        max_profile_name: p.max_profile_name,
+        code: p.invite_code,
+      })),
   );
 
   app.post('/api/bindings/:id/approve', async (req, reply) => {

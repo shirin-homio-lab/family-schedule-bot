@@ -58,9 +58,9 @@ async function main(): Promise<void> {
     );
     return next();
   });
-  registerStrangerGuard(bot, persons);
   registerGroupLifecycle(bot, groups);
   registerBinding(bot, { db, persons, sender });
+  registerStrangerGuard(bot, persons);
   registerConfirmations(bot, { db, persons, sender });
   registerMenu(bot, { db, groups, persons, sender });
   registerScheduleQuery(bot, { db, groups, persons, sender });

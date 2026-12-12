@@ -4,7 +4,7 @@
   "private": true,
   "description": "Семейный бот расписания для MAX (бот + мини-приложение админки)",
   "engines": {
-    "node": ">=20.19"
+    "node": ">=22.5"
   },
   "scripts": {
     "build": "npm --prefix apps/family-schedule-admin install && npm --prefix apps/family-schedule-admin run build && npm --prefix apps/family-schedule-bot install && npm --prefix apps/family-schedule-bot run build && node scripts/prepare-dist.mjs",

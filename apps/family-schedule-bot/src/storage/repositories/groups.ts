@@ -1,6 +1,36 @@
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db.js';
 
+export interface GroupButtons {
+  today: boolean;
+  tomorrow: boolean;
+  week: boolean;
+  member_picker: boolean;
+}
+
+export const DEFAULT_GROUP_BUTTONS: GroupButtons = {
+  today: true,
+  tomorrow: true,
+  week: true,
+  member_picker: true,
+};
+
+export function parseGroupButtons(raw: string): GroupButtons {
+  try {
+    const value = JSON.parse(raw) as Partial<GroupButtons>;
+    return Object.fromEntries(
+      Object.entries(DEFAULT_GROUP_BUTTONS).map(([key, fallback]) => [
+        key,
+        typeof value[key as keyof GroupButtons] === 'boolean'
+          ? value[key as keyof GroupButtons]
+          : fallback,
+      ]),
+    ) as GroupButtons;
+  } catch {
+    return { ...DEFAULT_GROUP_BUTTONS };
+  }
+}
+
 export interface Group {
   id: string;
   max_chat_id: number;
@@ -11,6 +41,7 @@ export interface Group {
   reminder_enabled: number;
   reminder_time: string;
   active: number;
+  buttons: string;
 }
 
 export class GroupsRepo {
@@ -59,7 +90,7 @@ export class GroupsRepo {
         | 'reminder_enabled'
         | 'reminder_time'
       >
-    >,
+    > & { buttons?: GroupButtons },
   ): Group {
     const current = this.db.prepare('SELECT * FROM groups WHERE id = ?').get(id) as
       | Group
@@ -69,7 +100,7 @@ export class GroupsRepo {
     this.db
       .prepare(
         `UPDATE groups SET timezone = ?, digest_enabled = ?, digest_time = ?, digest_on_empty = ?,
-         reminder_enabled = ?, reminder_time = ? WHERE id = ?`,
+         reminder_enabled = ?, reminder_time = ?, buttons = ? WHERE id = ?`,
       )
       .run(
         next.timezone,
@@ -78,6 +109,7 @@ export class GroupsRepo {
         next.digest_on_empty,
         next.reminder_enabled,
         next.reminder_time,
+        typeof next.buttons === 'string' ? next.buttons : JSON.stringify(next.buttons),
         id,
       );
     return this.db.prepare('SELECT * FROM groups WHERE id = ?').get(id) as Group;

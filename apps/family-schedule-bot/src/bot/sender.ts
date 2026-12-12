@@ -10,20 +10,36 @@ export function splitText(text: string, max = MAX_MESSAGE_LENGTH): string[] {
   if (text.length <= max) return [text];
   const chunks: string[] = [];
   let current = '';
-  for (const line of text.split('\n')) {
-    const candidate = current ? `${current}\n${line}` : line;
+
+  const append = (part: string, separator: string) => {
+    const candidate = current ? `${current}${separator}${part}` : part;
     if (candidate.length <= max) {
       current = candidate;
-      continue;
+      return;
     }
     if (current) chunks.push(current);
-    if (line.length <= max) {
-      current = line;
-    } else {
-      for (let i = 0; i < line.length; i += max) {
-        chunks.push(line.slice(i, i + max));
-      }
+    current = part;
+  };
+
+  for (const block of text.split('\n\n')) {
+    if (block.length <= max) {
+      append(block, '\n\n');
+      continue;
+    }
+    if (current) {
+      chunks.push(current);
       current = '';
+    }
+    for (const line of block.split('\n')) {
+      if (line.length <= max) {
+        append(line, '\n');
+        continue;
+      }
+      if (current) {
+        chunks.push(current);
+        current = '';
+      }
+      for (let i = 0; i < line.length; i += max) chunks.push(line.slice(i, i + max));
     }
   }
   if (current) chunks.push(current);
@@ -59,7 +75,7 @@ export class Sender {
     this.chain = result.catch((err) => {
       logger.error({ err: String(err), chatId }, 'failed to send message');
     });
-    return this.chain.then(() => undefined);
+    return result.then(() => undefined);
   }
 
   sendKeyboard(

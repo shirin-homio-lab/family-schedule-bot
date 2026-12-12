@@ -71,6 +71,12 @@ export interface GroupSettings {
   digest_on_empty: boolean;
   reminder_enabled: boolean;
   reminder_time: string;
+  buttons: {
+    today: boolean;
+    tomorrow: boolean;
+    week: boolean;
+    member_picker: boolean;
+  };
 }
 
 export interface Holiday {

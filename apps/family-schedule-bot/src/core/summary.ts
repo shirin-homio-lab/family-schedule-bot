@@ -11,7 +11,7 @@ function headerText(kind: 'today' | 'tomorrow', date: string): string {
   return `${kind === 'today' ? 'Сегодня' : 'Завтра'}, ${formatDateRu(date)}`;
 }
 
-function renderItem(item: ScheduleItem, channelTz: string, date: string): string {
+function renderItem(item: ScheduleItem, channelTz: string): string {
   const time = item.allDay ? 'весь день' : `${item.startTime}–${item.endTime}`;
   const tzMark =
     item.personTimezone !== channelTz
@@ -38,7 +38,7 @@ export function buildDaySummary(
       lines.push(`**${item.personName}**`);
       currentPerson = item.personName;
     }
-    lines.push(renderItem(item, ctx.channelTz, date));
+    lines.push(renderItem(item, ctx.channelTz));
   }
   return lines.join('\n');
 }
@@ -63,10 +63,11 @@ export function buildWeekSummary(
     let currentPerson: string | null = null;
     for (const item of items) {
       if (item.personName !== currentPerson) {
+        if (currentPerson !== null) lines.push('');
         lines.push(`**${item.personName}**`);
         currentPerson = item.personName;
       }
-      lines.push(renderItem(item, channelTz, date));
+      lines.push(renderItem(item, channelTz));
     }
     sections.push(lines.join('\n'));
   }

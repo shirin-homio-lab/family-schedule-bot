@@ -17,7 +17,6 @@ const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), '../../migra
 let db: Db;
 let persons: PersonsRepo;
 let grandmaId: string;
-let mashaId: string;
 let papaId: string;
 let papaEventId: string;
 
@@ -26,7 +25,7 @@ beforeEach(() => {
   runMigrations(db, migrationsDir);
   persons = new PersonsRepo(db);
   grandmaId = persons.create({ name: 'Бабушка', binding_status: 'active' }).id;
-  mashaId = persons.create({ name: 'Маша', binding_status: 'active' }).id;
+  persons.create({ name: 'Маша', binding_status: 'active' });
   papaId = persons.create({ name: 'Папа', binding_status: 'active' }).id;
 
   papaEventId = randomUUID();

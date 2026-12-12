@@ -14,6 +14,8 @@ interface PendingBinding {
   person_id: string;
   suggested_name: string;
   max_user_id: number | null;
+  max_profile_name: string | null;
+  code: string | null;
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -93,7 +95,9 @@ export function InvitesPage() {
               maxLength={64}
             />
           </label>
+          <span className="muted">Профиль MAX: {p.max_profile_name ?? '—'}</span>
           <span className="muted">MAX ID: {p.max_user_id}</span>
+          <span className="muted">Приглашение: {p.code ?? '—'}</span>
           <Button onClick={() => decide(p.person_id, 'approve')}>Подтвердить</Button>
           <Button variant="destructive" onClick={() => decide(p.person_id, 'reject')}>
             Отклонить

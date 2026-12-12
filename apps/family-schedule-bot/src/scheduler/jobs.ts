@@ -21,6 +21,8 @@ function sendGroupSummary(
   const { groupId, date } = JSON.parse(job.payload) as { groupId: string; date: string };
   const group = db.prepare('SELECT * FROM groups WHERE id = ?').get(groupId) as Group | undefined;
   if (!group || !group.active) return;
+  if (headerKind === 'today' && !group.digest_enabled) return;
+  if (headerKind === 'tomorrow' && !group.reminder_enabled) return;
 
   const personIds = visiblePersonIdsForGroup(db, group.id);
   const text = buildDaySummary(db, date, { channelTz: group.timezone, headerKind }, { personIds });
@@ -36,17 +38,18 @@ async function sendConfirmationRequest(
   { db, sender }: JobDeps,
   job: ScheduledJob,
 ): Promise<void> {
-  const { personId, dates, source } = JSON.parse(job.payload) as {
+  const { personId, dates, source, responseDeadlineHours } = JSON.parse(job.payload) as {
     personId: string;
     dates: string[];
     source: 'duty' | 'holiday';
+    responseDeadlineHours?: number | null;
   };
   const person = db.prepare('SELECT * FROM persons WHERE id = ?').get(personId) as
     | Person
     | undefined;
   if (!person || person.active !== 1 || !person.max_user_id) return;
 
-  const created = createConfirmationRequest(db, personId, dates, source);
+  const created = createConfirmationRequest(db, personId, dates, source, responseDeadlineHours);
   if (!created) return;
 
   const lines = dates.map((d) => `• ${formatDateRu(d)}`);

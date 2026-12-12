@@ -3,8 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openDatabase, runMigrations, type Db } from '../../src/storage/db.js';
 import { GroupsRepo } from '../../src/storage/repositories/groups.js';
+import { PersonsRepo } from '../../src/storage/repositories/persons.js';
 import { Scheduler, type ScheduledJob } from '../../src/scheduler/index.js';
 import { localToUtcIso } from '../../src/core/time.js';
+import { createJobExecutor } from '../../src/scheduler/jobs.js';
 
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), '../../migrations');
 
@@ -66,15 +68,17 @@ describe('Scheduler', () => {
   });
 
   it('marks jobs older than a day as failed without executing', async () => {
+    const group = groups.upsertByChatId(100);
+    groups.deactivate(100);
     const executed: string[] = [];
     const scheduler = new Scheduler(db, async (job: ScheduledJob) => {
       executed.push(job.id);
     });
     db.prepare(
       `INSERT INTO scheduled_jobs (id, type, payload, run_at, dedupe_key)
-       VALUES ('old', 'digest', '{}', ?, 'k-old')`,
-    ).run(new Date(Date.now() - 25 * 3600_000).toISOString());
-    await scheduler.tick();
+       VALUES ('old', 'digest', ?, '2026-12-11T04:00:00.000Z', 'k-old')`,
+    ).run(JSON.stringify({ groupId: group.id, date: '2026-12-11' }));
+    await scheduler.tick(new Date('2026-12-12T05:00:00.000Z'));
     expect(executed).toEqual([]);
     const row = db.prepare("SELECT status FROM scheduled_jobs WHERE id = 'old'").get() as {
       status: string;
@@ -82,25 +86,109 @@ describe('Scheduler', () => {
     expect(row.status).toBe('failed');
   });
 
-  it('retries failed jobs and gives up after 5 attempts', async () => {
+  it('retries with exponential backoff and gives up after 5 attempts', async () => {
     let calls = 0;
     const scheduler = new Scheduler(db, async () => {
       calls += 1;
       throw new Error('boom');
     });
+    let now = new Date('2026-12-12T05:00:00.000Z');
     db.prepare(
       `INSERT INTO scheduled_jobs (id, type, payload, run_at, dedupe_key)
        VALUES ('f1', 'digest', '{}', ?, 'k-f1')`,
-    ).run(new Date(Date.now() - 1000).toISOString());
-    for (let i = 0; i < 6; i += 1) {
-      await scheduler.tick();
+    ).run(new Date(now.getTime() - 1000).toISOString());
+    const delays: number[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      await scheduler.tick(now);
+      const row = db.prepare("SELECT available_at FROM scheduled_jobs WHERE id = 'f1'").get() as {
+        available_at: string | null;
+      };
+      if (row.available_at) {
+        const next = new Date(row.available_at);
+        delays.push(next.getTime() - now.getTime());
+        await scheduler.tick(now);
+        expect(calls).toBe(i + 1);
+        now = next;
+      }
     }
     expect(calls).toBe(5);
+    expect(delays).toEqual([30_000, 60_000, 120_000, 240_000]);
     const row = db.prepare("SELECT status, attempts FROM scheduled_jobs WHERE id = 'f1'").get() as {
       status: string;
       attempts: number;
     };
     expect(row.status).toBe('failed');
     expect(row.attempts).toBe(5);
+  });
+
+  it('catches up a due job on the same local day only once', async () => {
+    const group = groups.upsertByChatId(100);
+    groups.deactivate(100);
+    let calls = 0;
+    const scheduler = new Scheduler(db, async () => {
+      calls += 1;
+    });
+    db.prepare(
+      `INSERT INTO scheduled_jobs (id, type, payload, run_at, dedupe_key)
+       VALUES ('same-day', 'digest', ?, '2026-12-12T04:00:00.000Z', 'same-day')`,
+    ).run(JSON.stringify({ groupId: group.id, date: '2026-12-12' }));
+    const now = new Date('2026-12-12T05:00:00.000Z');
+    await scheduler.tick(now);
+    await scheduler.tick(now);
+    expect(calls).toBe(1);
+  });
+
+  it('fails a job from the previous local day without executing it', async () => {
+    const group = groups.upsertByChatId(100);
+    groups.deactivate(100);
+    let calls = 0;
+    const scheduler = new Scheduler(db, async () => {
+      calls += 1;
+    });
+    db.prepare(
+      `INSERT INTO scheduled_jobs (id, type, payload, run_at, dedupe_key)
+       VALUES ('previous-day', 'digest', ?, '2026-12-11T17:00:00.000Z', 'previous-day')`,
+    ).run(JSON.stringify({ groupId: group.id, date: '2026-12-11' }));
+    await scheduler.tick(new Date('2026-12-12T05:00:00.000Z'));
+    expect(calls).toBe(0);
+    expect(
+      (db.prepare("SELECT status FROM scheduled_jobs WHERE id = 'previous-day'").get() as { status: string })
+        .status,
+    ).toBe('failed');
+  });
+
+  it('does not send a digest disabled after job creation', async () => {
+    const group = groups.upsertByChatId(100);
+    groups.update(group.id, { digest_on_empty: true });
+    let sends = 0;
+    const scheduler = new Scheduler(
+      db,
+      createJobExecutor({
+        db,
+        sender: {
+          sendText: async () => {
+            sends += 1;
+          },
+        } as never,
+      }),
+    );
+    scheduler.ensureJobsForDate(groups.getByChatId(100)!, '2026-12-12');
+    groups.update(group.id, { digest_enabled: 0 });
+    db.prepare("UPDATE scheduled_jobs SET run_at = '2026-12-12T04:00:00.000Z' WHERE type = 'digest'").run();
+    await scheduler.tick(new Date('2026-12-12T05:00:00.000Z'));
+    expect(sends).toBe(0);
+  });
+
+  it('expires confirmation requests after their deadline', async () => {
+    const person = new PersonsRepo(db).create({ name: 'Бабушка', binding_status: 'active' });
+    db.prepare(
+      "INSERT INTO confirmation_requests (id, person_id, sent_at, deadline, status) VALUES ('expired', ?, ?, ?, 'sent')",
+    ).run(person.id, '2026-12-12T04:00:00.000Z', '2026-12-12T04:30:00.000Z');
+    const scheduler = new Scheduler(db, async () => {});
+    await scheduler.tick(new Date('2026-12-12T05:00:00.000Z'));
+    expect(
+      (db.prepare("SELECT status FROM confirmation_requests WHERE id = 'expired'").get() as { status: string })
+        .status,
+    ).toBe('expired');
   });
 });

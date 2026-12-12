@@ -1,7 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { openDatabase, runMigrations, type Db } from '../../src/storage/db.js';
 import { PersonsRepo } from '../../src/storage/repositories/persons.js';
 import { GroupsRepo } from '../../src/storage/repositories/groups.js';

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '../../storage/db.js';
-import type { GroupsRepo, Group } from '../../storage/repositories/groups.js';
+import type { GroupsRepo, Group, GroupButtons } from '../../storage/repositories/groups.js';
+import { parseGroupButtons } from '../../storage/repositories/groups.js';
 import type { Scheduler } from '../../scheduler/index.js';
 import { isValidTimezone } from '../../core/time.js';
 
@@ -13,6 +14,7 @@ interface SettingsBody {
   digest_on_empty?: boolean;
   reminder_enabled?: boolean;
   reminder_time?: string;
+  buttons?: Partial<GroupButtons>;
 }
 
 function serialize(g: Group) {
@@ -23,6 +25,7 @@ function serialize(g: Group) {
     digest_on_empty: g.digest_on_empty === 1,
     reminder_enabled: g.reminder_enabled === 1,
     reminder_time: g.reminder_time,
+    buttons: parseGroupButtons(g.buttons),
   };
 }
 
@@ -45,6 +48,17 @@ export function registerGroupSettingsRoutes(
     if (body.timezone !== undefined && !isValidTimezone(body.timezone)) {
       return reply.code(422).send({ error: 'validation', message: 'invalid IANA timezone' });
     }
+    if (
+      body.buttons !== undefined &&
+      (typeof body.buttons !== 'object' ||
+        body.buttons === null ||
+        Array.isArray(body.buttons) ||
+        Object.entries(body.buttons).some(
+          ([key, value]) => !(key in parseGroupButtons(group.buttons)) || typeof value !== 'boolean',
+        ))
+    ) {
+      return reply.code(422).send({ error: 'validation', message: 'invalid buttons settings' });
+    }
     for (const key of ['digest_time', 'reminder_time'] as const) {
       if (body[key] !== undefined && !HHMM.test(body[key]!)) {
         return reply.code(422).send({ error: 'validation', message: `${key} must be HH:MM` });
@@ -53,7 +67,10 @@ export function registerGroupSettingsRoutes(
 
     const scheduleChanged =
       (body.timezone !== undefined && body.timezone !== group.timezone) ||
+      (body.digest_enabled !== undefined && (body.digest_enabled ? 1 : 0) !== group.digest_enabled) ||
       (body.digest_time !== undefined && body.digest_time !== group.digest_time) ||
+      (body.reminder_enabled !== undefined &&
+        (body.reminder_enabled ? 1 : 0) !== group.reminder_enabled) ||
       (body.reminder_time !== undefined && body.reminder_time !== group.reminder_time);
 
     const updated = groups.update(group.id, {
@@ -65,6 +82,9 @@ export function registerGroupSettingsRoutes(
         ? { reminder_enabled: body.reminder_enabled ? 1 : 0 }
         : {}),
       ...(body.reminder_time !== undefined ? { reminder_time: body.reminder_time } : {}),
+      ...(body.buttons !== undefined
+        ? { buttons: { ...parseGroupButtons(group.buttons), ...body.buttons } }
+        : {}),
     });
 
     if (scheduleChanged) {

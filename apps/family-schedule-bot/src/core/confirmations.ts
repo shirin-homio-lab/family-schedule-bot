@@ -9,6 +9,7 @@ interface RuleRow {
   weekday: number | null;
   time_of_day: string;
   days_before: number | null;
+  response_deadline_hours: number | null;
   timezone: string;
 }
 
@@ -75,7 +76,12 @@ export function ensureConfirmationJobs(db: Db, now: Date = new Date()): void {
       insertJob(
         db,
         'confirmation_request',
-        { personId: rule.person_id, dates, source: 'duty' },
+        {
+          personId: rule.person_id,
+          dates,
+          source: 'duty',
+          responseDeadlineHours: rule.response_deadline_hours,
+        },
         localToUtcIso(today, rule.time_of_day, rule.timezone),
         `confirm:${rule.id}:${today}`,
       );
@@ -96,7 +102,12 @@ export function ensureConfirmationJobs(db: Db, now: Date = new Date()): void {
         insertJob(
           db,
           'confirmation_request',
-          { personId: rule.person_id, dates, source: 'holiday' },
+          {
+          personId: rule.person_id,
+          dates,
+          source: 'holiday',
+          responseDeadlineHours: rule.response_deadline_hours,
+        },
           localToUtcIso(trigger, rule.time_of_day, rule.timezone),
           `confirm-h:${rule.id}:${date}`,
         );
@@ -126,11 +137,13 @@ export interface CreatedRequest {
   pendingDayIds: { id: string; date: string }[];
 }
 
-export function createConfirmationRequest(
+function insertConfirmationRequest(
   db: Db,
   personId: string,
   dates: string[],
   source: 'duty' | 'holiday',
+  responseDeadlineHours?: number | null,
+  now: Date = new Date(),
 ): CreatedRequest | null {
   const person = db.prepare('SELECT timezone FROM persons WHERE id = ?').get(personId) as
     | { timezone: string }
@@ -138,59 +151,139 @@ export function createConfirmationRequest(
   if (!person || dates.length === 0) return null;
 
   const requestId = randomUUID();
-  const deadline = localToUtcIso(dates[0], '00:00', person.timezone);
+  const deadline = responseDeadlineHours
+    ? new Date(now.getTime() + responseDeadlineHours * 3600_000).toISOString()
+    : localToUtcIso(dates[0], '00:00', person.timezone);
   const pendingDayIds: { id: string; date: string }[] = [];
+  db.prepare(
+    "INSERT INTO confirmation_requests (id, person_id, sent_at, deadline, status) VALUES (?, ?, ?, ?, 'sent')",
+  ).run(requestId, personId, now.toISOString(), deadline);
+  for (const date of dates) {
+    const id = randomUUID();
+    const res = db
+      .prepare(
+        `INSERT OR IGNORE INTO pending_days (id, person_id, date, source, status, request_id)
+         VALUES (?, ?, ?, ?, 'awaiting', ?)`,
+      )
+      .run(id, personId, date, source, requestId) as { changes?: number };
+    if ((res?.changes ?? 0) === 1) pendingDayIds.push({ id, date });
+  }
+  return pendingDayIds.length > 0 ? { requestId, pendingDayIds } : null;
+}
 
+export function createConfirmationRequest(
+  db: Db,
+  personId: string,
+  dates: string[],
+  source: 'duty' | 'holiday',
+  responseDeadlineHours?: number | null,
+  now: Date = new Date(),
+): CreatedRequest | null {
   db.exec('BEGIN');
   try {
-    db.prepare(
-      "INSERT INTO confirmation_requests (id, person_id, sent_at, deadline, status) VALUES (?, ?, ?, ?, 'sent')",
-    ).run(requestId, personId, new Date().toISOString(), deadline);
-    for (const date of dates) {
-      const id = randomUUID();
-      const res = db
-        .prepare(
-          `INSERT OR IGNORE INTO pending_days (id, person_id, date, source, status, request_id)
-           VALUES (?, ?, ?, ?, 'awaiting', ?)`,
-        )
-        .run(id, personId, date, source, requestId) as { changes?: number };
-      if ((res?.changes ?? 0) === 1) {
-        pendingDayIds.push({ id, date });
-      }
-    }
-    if (pendingDayIds.length === 0) {
+    const created = insertConfirmationRequest(
+      db,
+      personId,
+      dates,
+      source,
+      responseDeadlineHours,
+      now,
+    );
+    if (!created) {
       db.exec('ROLLBACK');
       return null;
     }
     db.exec('COMMIT');
+    return created;
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
   }
-  return { requestId, pendingDayIds };
 }
 
-export function resolvePendingDay(db: Db, pendingDayId: string, work: boolean): boolean {
+export function recreateConfirmationRequests(db: Db, personId: string): CreatedRequest[] {
+  const awaiting = db
+    .prepare("SELECT date, source FROM pending_days WHERE person_id = ? AND status = 'awaiting' ORDER BY date")
+    .all(personId) as { date: string; source: 'duty' | 'holiday' }[];
+  const bySource = new Map<string, string[]>();
+  for (const row of awaiting) {
+    bySource.set(row.source, [...(bySource.get(row.source) ?? []), row.date]);
+  }
+  if (bySource.size === 0) return [];
+
+  db.exec('BEGIN');
+  try {
+    const created: CreatedRequest[] = [];
+    for (const [source, dates] of bySource) {
+      const oldRequests = db
+        .prepare(
+          "SELECT DISTINCT request_id FROM pending_days WHERE person_id = ? AND source = ? AND status = 'awaiting' AND request_id IS NOT NULL",
+        )
+        .all(personId, source) as { request_id: string }[];
+      db.prepare("DELETE FROM pending_days WHERE person_id = ? AND status = 'awaiting' AND source = ?").run(
+        personId,
+        source,
+      );
+      const request = insertConfirmationRequest(db, personId, dates, source as 'duty' | 'holiday');
+      if (request) created.push(request);
+      for (const old of oldRequests) {
+        db.prepare("UPDATE confirmation_requests SET status = 'expired' WHERE id = ?").run(old.request_id);
+      }
+    }
+    db.exec('COMMIT');
+    return created;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+export function resolvePendingDay(
+  db: Db,
+  pendingDayId: string,
+  work: boolean,
+  now: Date = new Date(),
+): boolean {
+  const pending = db
+    .prepare(
+      `SELECT pd.request_id, cr.deadline, cr.status AS request_status
+       FROM pending_days pd
+       LEFT JOIN confirmation_requests cr ON cr.id = pd.request_id
+       WHERE pd.id = ? AND pd.status = 'awaiting'`,
+    )
+    .get(pendingDayId) as
+    | { request_id: string | null; deadline: string | null; request_status: string | null }
+    | undefined;
+  if (!pending) return false;
+  if (
+    pending.request_status === 'expired' ||
+    (pending.deadline !== null && pending.deadline <= now.toISOString())
+  ) {
+    if (pending.request_id) {
+      db.prepare("UPDATE confirmation_requests SET status = 'expired' WHERE id = ?").run(
+        pending.request_id,
+      );
+    }
+    return false;
+  }
+
   const status = work ? 'confirmed' : 'declined';
   const res = db
     .prepare(
       "UPDATE pending_days SET status = ?, resolved_at = ? WHERE id = ? AND status = 'awaiting'",
     )
-    .run(status, new Date().toISOString(), pendingDayId) as { changes?: number };
+    .run(status, now.toISOString(), pendingDayId) as { changes?: number };
   if ((res?.changes ?? 0) !== 1) return false;
 
-  const row = db.prepare('SELECT request_id FROM pending_days WHERE id = ?').get(pendingDayId) as
-    | { request_id: string | null }
-    | undefined;
-  if (row?.request_id) {
+  if (pending.request_id) {
     const awaiting = db
       .prepare(
         "SELECT COUNT(*) AS c FROM pending_days WHERE request_id = ? AND status = 'awaiting'",
       )
-      .get(row.request_id) as { c: number };
+      .get(pending.request_id) as { c: number };
     if (awaiting.c === 0) {
       db.prepare("UPDATE confirmation_requests SET status = 'answered' WHERE id = ?").run(
-        row.request_id,
+        pending.request_id,
       );
     }
   }

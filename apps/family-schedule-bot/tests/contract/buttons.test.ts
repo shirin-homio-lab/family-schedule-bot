@@ -7,6 +7,8 @@ import { PersonsRepo } from '../../src/storage/repositories/persons.js';
 import { GroupsRepo } from '../../src/storage/repositories/groups.js';
 import { buildMainMenu, buildQueryResponse, buildGroupScope, MAIN_MENU_ROWS } from '../../src/bot/query.js';
 import { todayInTz, weekdayOf } from '../../src/core/time.js';
+import { registerGroupLifecycle } from '../../src/bot/handlers/groupLifecycle.js';
+import type { Bot } from '@maxhub/max-bot-api';
 
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), '../../migrations');
 
@@ -95,6 +97,45 @@ describe('bot UX contract (contracts/bot-ux.md)', () => {
     );
     const response = respond(db, groupId, `p:${papaId}`);
     expect(response.text).toBe('Этот человек недоступен.');
+  });
+
+  it('hides disabled buttons and rejects their direct payloads', () => {
+    groups.update(groupId, {
+      buttons: { today: true, tomorrow: false, week: true, member_picker: false },
+    });
+
+    const scope = buildGroupScope(db, groupId, 'Europe/Moscow');
+    const menu = buildMainMenu(scope.buttons);
+    expect(menu.rows!.flat().map((button) => button.payload)).toEqual(['q:today', 'q:week']);
+    expect(respond(db, groupId, 'q:tomorrow').text).toBe('Эта кнопка отключена.');
+    expect(respond(db, groupId, 'q:pick').text).toBe('Эта кнопка отключена.');
+    expect(respond(db, groupId, `p:${mashaId}`).text).toBe('Эта кнопка отключена.');
+  });
+
+  it('includes the configured menu in the group greeting', async () => {
+    groups.update(groupId, {
+      buttons: { today: true, tomorrow: false, week: true, member_picker: false },
+    });
+    let addedHandler: ((ctx: unknown) => Promise<void>) | undefined;
+    const bot = {
+      on: (event: string, handler: (ctx: unknown) => Promise<void>) => {
+        if (event === 'bot_added') addedHandler = handler;
+      },
+    } as unknown as Bot;
+    const replies: unknown[][] = [];
+    registerGroupLifecycle(bot, groups);
+
+    await addedHandler!({
+      chatId: 100,
+      reply: async (...args: unknown[]) => {
+        replies.push(args);
+      },
+    });
+
+    const serializedReply = JSON.stringify(replies[0]);
+    expect(serializedReply).toContain('q:today');
+    expect(serializedReply).not.toContain('q:tomorrow');
+    expect(serializedReply).not.toContain('q:pick');
   });
 
   it('empty day returns friendly text', () => {

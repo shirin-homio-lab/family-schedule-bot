@@ -34,7 +34,8 @@ export function registerMenu(bot: Bot, deps: Deps): void {
   const showMenu = async (ctx: { chatId?: number | null }) => {
     const chatId = ctx.chatId;
     if (!chatId) return;
-    const menu = buildMainMenu();
+    const group = deps.groups.getByChatId(chatId);
+    const menu = buildMainMenu(group ? buildGroupScope(deps.db, group.id, group.timezone).buttons : undefined);
     await deps.sender.sendKeyboard(chatId, menu.text, menu.rows ?? []);
   };
   bot.hears(commandPattern('menu'), showMenu);

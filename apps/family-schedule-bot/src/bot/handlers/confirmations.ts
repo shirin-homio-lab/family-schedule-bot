@@ -39,7 +39,15 @@ export function registerConfirmations(bot: Bot, deps: Deps): void {
     }
 
     const work = answer === 'y';
-    resolvePendingDay(deps.db, pendingDayId, work);
+    const resolved = resolvePendingDay(deps.db, pendingDayId, work);
+    if (!resolved) {
+      await deps.sender.answerCallback(
+        callback.callback_id,
+        chatId,
+        'Срок ответа истёк или ответ уже принят.',
+      );
+      return;
+    }
     logger.info({ pendingDayId, work }, 'pending day resolved');
     await deps.sender.answerCallback(
       callback.callback_id,

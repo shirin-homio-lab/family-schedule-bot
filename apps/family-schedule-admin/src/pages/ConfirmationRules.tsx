@@ -9,6 +9,7 @@ interface Rule {
   weekday: number | null;
   time_of_day: string;
   days_before: number | null;
+  response_deadline_hours: number | null;
   active: number;
 }
 
@@ -39,6 +40,7 @@ export function ConfirmationRulesPage() {
   const [weekday, setWeekday] = useState(0);
   const [time, setTime] = useState('20:00');
   const [daysBefore, setDaysBefore] = useState(5);
+  const [deadlineHours, setDeadlineHours] = useState('');
 
   useEffect(() => {
     api<Member[]>('/api/members')
@@ -74,6 +76,7 @@ export function ConfirmationRulesPage() {
           weekday: ruleType === 'weekend_duty' ? weekday : undefined,
           time_of_day: time,
           days_before: ruleType === 'holidays' ? daysBefore : undefined,
+          response_deadline_hours: deadlineHours ? Number(deadlineHours) : null,
         }),
       });
       load();
@@ -171,6 +174,16 @@ export function ConfirmationRulesPage() {
           <label>
             Время (пояс человека)
             <input type="time" value={time} onChange={(e) => setTime(e.target.value)} />
+          </label>
+          <label>
+            Срок ответа, часов
+            <input
+              type="number"
+              min={1}
+              value={deadlineHours}
+              placeholder="До первой даты"
+              onChange={(e) => setDeadlineHours(e.target.value)}
+            />
           </label>
           <Button onClick={create}>Создать</Button>
         </div>

@@ -1,6 +1,6 @@
 import type { Bot } from '@maxhub/max-bot-api';
 import type { Db } from '../../storage/db.js';
-import type { PersonsRepo } from '../../storage/repositories/persons.js';
+import type { PersonsRepo, Person } from '../../storage/repositories/persons.js';
 import type { Sender } from '../sender.js';
 import { findUsableInvite, useInvite } from '../../core/invites.js';
 import { buildMainMenu } from '../query.js';
@@ -19,10 +19,95 @@ interface UserLike {
   last_name?: string;
 }
 
+interface BindingSession {
+  max_user_id: number;
+  invite_code: string;
+  max_profile_name: string | null;
+  suggested_name: string | null;
+  stage: 'confirm_name' | 'enter_name';
+}
+
 function profileName(user: UserLike | null | undefined): string {
   if (!user) return 'Новый участник';
   const composed = [user.first_name, user.last_name].filter(Boolean).join(' ').trim();
   return (user.name ?? composed) || 'Новый участник';
+}
+
+function getSession(db: Db, userId: number): BindingSession | undefined {
+  return db.prepare('SELECT * FROM binding_sessions WHERE max_user_id = ?').get(userId) as
+    | BindingSession
+    | undefined;
+}
+
+function saveSession(
+  db: Db,
+  userId: number,
+  code: string,
+  name: string,
+  stage: BindingSession['stage'] = 'confirm_name',
+): void {
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO binding_sessions (max_user_id, invite_code, max_profile_name, suggested_name, stage, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(max_user_id) DO UPDATE SET invite_code = excluded.invite_code,
+       max_profile_name = excluded.max_profile_name, suggested_name = excluded.suggested_name,
+       stage = excluded.stage, updated_at = excluded.updated_at`,
+  ).run(userId, code, name, name, stage, now, now);
+}
+
+async function notifyOwner(deps: Deps, applicant: Person, profile: string): Promise<void> {
+  const owner = deps.persons.getOwner();
+  if (!owner?.max_user_id) return;
+  await deps.sender.sendKeyboard(
+    owner.max_user_id,
+    `Новая заявка на привязку: **${applicant.name}** (профиль MAX: ${profile}). Проверьте и подтвердите.`,
+    [
+      [
+        { text: 'Подтвердить', payload: `bind:a:${applicant.id}` },
+        { text: 'Отклонить', payload: `bind:r:${applicant.id}` },
+      ],
+    ],
+  );
+}
+
+function submitBinding(deps: Deps, session: BindingSession, name: string): Person {
+  deps.db.exec('BEGIN');
+  try {
+    const invite = findUsableInvite(deps.db, session.invite_code);
+    if (!invite || !useInvite(deps.db, invite.id, session.max_user_id)) {
+      throw new Error('Invite is no longer usable');
+    }
+    const existing = deps.persons.getByMaxUserId(session.max_user_id);
+    let applicant: Person;
+    if (existing) {
+      deps.db.prepare(
+        `UPDATE persons SET name = ?, binding_status = 'pending', active = 1,
+         max_profile_name = ?, invite_code = ?, updated_at = ? WHERE id = ?`,
+      ).run(
+        name,
+        session.max_profile_name,
+        session.invite_code,
+        new Date().toISOString(),
+        existing.id,
+      );
+      applicant = deps.persons.get(existing.id)!;
+    } else {
+      applicant = deps.persons.create({
+        name,
+        max_user_id: session.max_user_id,
+        binding_status: 'pending',
+        max_profile_name: session.max_profile_name,
+        invite_code: session.invite_code,
+      });
+    }
+    deps.db.prepare('DELETE FROM binding_sessions WHERE max_user_id = ?').run(session.max_user_id);
+    deps.db.exec('COMMIT');
+    return applicant;
+  } catch (err) {
+    deps.db.exec('ROLLBACK');
+    throw err;
+  }
 }
 
 export function registerBinding(bot: Bot, deps: Deps): void {
@@ -42,37 +127,76 @@ export function registerBinding(bot: Bot, deps: Deps): void {
 
     const code = (ctx as { startPayload?: string }).startPayload;
     const invite = code ? findUsableInvite(deps.db, code) : null;
-    if (!invite || !useInvite(deps.db, invite.id, userId)) {
+    if (!invite) {
       await ctx.reply('Этот бот — семейный, доступ по приглашению владельца.');
       return;
     }
 
     const name = profileName(user);
-    let applicant = existing && existing.active === 1 ? existing : null;
-    if (applicant) {
-      deps.persons.update(applicant.id, { binding_status: 'pending', name });
-    } else {
-      applicant = deps.persons.create({ name, max_user_id: userId, binding_status: 'pending' });
-    }
-
-    await ctx.reply(
-      `Здравствуйте, ${name}! Заявка отправлена владельцу. Я напишу, когда её подтвердят.`,
-    );
-
-    const owner = deps.persons.getOwner();
-    if (owner?.max_user_id) {
-      await deps.sender.sendKeyboard(
-        owner.max_user_id,
-        `Новая заявка на привязку: **${name}** (профиль MAX: ${name}). Проверьте и подтвердите.`,
+    saveSession(deps.db, userId, invite.code, name);
+    await deps.sender.sendKeyboard(
+      chatId,
+      `Здравствуйте! Ваше имя в профиле MAX: **${name}**. Использовать его в семейном расписании?`,
+      [
         [
-          [
-            { text: 'Подтвердить', payload: `bind:a:${applicant.id}` },
-            { text: 'Отклонить', payload: `bind:r:${applicant.id}` },
-          ],
+          { text: 'Да, использовать', payload: 'bind-name:y' },
+          { text: 'Указать другое имя', payload: 'bind-name:n' },
         ],
-      );
+      ],
+    );
+  });
+
+  bot.action(/^bind-name:(y|n)$/, async (ctx) => {
+    const chatId = ctx.chatId;
+    const userId = (ctx.user as UserLike | null | undefined)?.user_id;
+    const callback = ctx.callback;
+    if (!chatId || !userId || !callback) return;
+    const session = getSession(deps.db, userId);
+    if (!session) {
+      await deps.sender.answerCallback(callback.callback_id, chatId, 'Начните привязку по ссылке ещё раз.');
+      return;
     }
-    logger.info({ personId: applicant.id }, 'binding request created');
+
+    if (callback.payload === 'bind-name:n') {
+      saveSession(deps.db, userId, session.invite_code, session.max_profile_name ?? 'Новый участник', 'enter_name');
+      await deps.sender.answerCallback(callback.callback_id, chatId, 'Напишите имя для расписания.');
+      return;
+    }
+
+    try {
+      const applicant = submitBinding(deps, session, session.suggested_name ?? 'Новый участник');
+      await deps.sender.answerCallback(callback.callback_id, chatId, 'Заявка отправлена владельцу.');
+      await notifyOwner(deps, applicant, session.max_profile_name ?? applicant.name);
+      logger.info({ personId: applicant.id }, 'binding request created');
+    } catch (err) {
+      logger.error({ err: String(err), userId }, 'binding request failed');
+      await deps.sender.answerCallback(callback.callback_id, chatId, 'Не удалось отправить заявку. Начните по ссылке ещё раз.');
+    }
+  });
+
+  bot.on('message_created', async (ctx, next) => {
+    const userId = (ctx.user as UserLike | null | undefined)?.user_id;
+    const chatId = ctx.chatId;
+    if (!userId || !chatId) return next();
+    const session = getSession(deps.db, userId);
+    if (!session || session.stage !== 'enter_name') return next();
+
+    const message = ctx.message as { body?: { text?: string } } | undefined;
+    const name = message?.body?.text?.trim() ?? '';
+    if (!name || name.length > 64) {
+      await ctx.reply('Введите имя длиной от 1 до 64 символов.');
+      return;
+    }
+
+    try {
+      const applicant = submitBinding(deps, session, name);
+      await ctx.reply(`Здравствуйте, ${name}! Заявка отправлена владельцу. Я напишу, когда её подтвердят.`);
+      await notifyOwner(deps, applicant, session.max_profile_name ?? name);
+      logger.info({ personId: applicant.id }, 'binding request created');
+    } catch (err) {
+      logger.error({ err: String(err), userId }, 'binding request failed');
+      await ctx.reply('Не удалось отправить заявку. Начните по ссылке ещё раз.');
+    }
   });
 
   bot.action(/^bind:(a|r):(.+)$/, async (ctx) => {

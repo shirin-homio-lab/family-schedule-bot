@@ -87,6 +87,27 @@ export function SettingsPage() {
           </label>
         </div>
       </div>
+      <h2>Кнопки меню группы</h2>
+      <div className="card">
+        <div className="row">
+          {([
+            ['today', 'Сегодня'],
+            ['tomorrow', 'Завтра'],
+            ['week', 'Неделя'],
+            ['member_picker', 'Выбрать члена семьи'],
+          ] as const).map(([key, label]) => (
+            <label className="row" key={key}>
+              <Switch
+                checked={settings.buttons[key]}
+                onChange={(e) =>
+                  patch({ buttons: { ...settings.buttons, [key]: e.target.checked } })
+                }
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </div>
       <h2>Часовой пояс группы</h2>
       <div className="card">
         <select value={settings.timezone} onChange={(e) => patch({ timezone: e.target.value })}>

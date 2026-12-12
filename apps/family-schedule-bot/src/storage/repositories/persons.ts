@@ -11,6 +11,8 @@ export interface Person {
   is_owner: number;
   in_digest: number;
   active: number;
+  max_profile_name: string | null;
+  invite_code: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -23,6 +25,8 @@ export interface PersonInput {
   binding_status?: 'pending' | 'active';
   is_owner?: boolean;
   in_digest?: boolean;
+  max_profile_name?: string | null;
+  invite_code?: string | null;
 }
 
 export class PersonsRepo {
@@ -33,8 +37,8 @@ export class PersonsRepo {
     const id = randomUUID();
     this.db
       .prepare(
-        `INSERT INTO persons (id, name, role_label, timezone, max_user_id, binding_status, is_owner, in_digest, active, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+        `INSERT INTO persons (id, name, role_label, timezone, max_user_id, binding_status, is_owner, in_digest, active, max_profile_name, invite_code, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -45,6 +49,8 @@ export class PersonsRepo {
         input.binding_status ?? 'pending',
         input.is_owner ? 1 : 0,
         input.in_digest === false ? 0 : 1,
+        input.max_profile_name ?? null,
+        input.invite_code ?? null,
         now,
         now,
       );
@@ -85,7 +91,7 @@ export class PersonsRepo {
     this.db
       .prepare(
         `UPDATE persons SET name = ?, role_label = ?, timezone = ?, max_user_id = ?,
-         binding_status = ?, in_digest = ?, updated_at = ? WHERE id = ?`,
+         binding_status = ?, in_digest = ?, max_profile_name = ?, invite_code = ?, updated_at = ? WHERE id = ?`,
       )
       .run(
         next.name,
@@ -94,6 +100,8 @@ export class PersonsRepo {
         next.max_user_id,
         next.binding_status,
         typeof next.in_digest === 'boolean' ? (next.in_digest ? 1 : 0) : next.in_digest,
+        next.max_profile_name,
+        next.invite_code,
         new Date().toISOString(),
         id,
       );

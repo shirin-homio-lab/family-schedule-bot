@@ -23,6 +23,8 @@
 
 ## Локальная разработка (long polling)
 
+Требуется Node.js >=22.5.
+
 ```bash
 cd apps/family-schedule-bot
 npm install

@@ -140,6 +140,11 @@ export function registerEventsRoutes(app: FastifyInstance, db: Db): void {
       all_day: body.all_day !== undefined ? body.all_day : current.all_day === 1,
       start_time: body.start_time !== undefined ? body.start_time : (current.start_time as string | null),
       end_time: body.end_time !== undefined ? body.end_time : (current.end_time as string | null),
+      recurrences:
+        body.recurrences ??
+        (db
+          .prepare('SELECT weekday, week_parity FROM event_recurrences WHERE event_id = ?')
+          .all(id) as RecurrenceBody[]),
     };
     const error = validateEvent(merged, false);
     if (error) return reply.code(422).send({ error: 'validation', message: error });
@@ -201,6 +206,19 @@ export function registerEventsRoutes(app: FastifyInstance, db: Db): void {
     if (!['cancel', 'reschedule'].includes(body.action ?? '')) {
       return reply.code(422).send({ error: 'validation', message: 'action must be cancel or reschedule' });
     }
+    if (
+      body.action === 'reschedule' &&
+      (!body.new_start ||
+        !body.new_end ||
+        !HHMM.test(body.new_start) ||
+        !HHMM.test(body.new_end) ||
+        body.new_end <= body.new_start)
+    ) {
+      return reply.code(422).send({
+        error: 'validation',
+        message: 'new_start and new_end (HH:MM) are required and new_end must be after new_start',
+      });
+    }
     db.prepare(
       `INSERT INTO event_overrides (id, event_id, date, action, new_start, new_end)
        VALUES (?, ?, ?, ?, ?, ?)
@@ -210,7 +228,7 @@ export function registerEventsRoutes(app: FastifyInstance, db: Db): void {
     return reply.code(201).send(eventWithDetails(db, id));
   });
 
-  app.delete('/api/overrides/:id', async (req, reply) => {
+  app.delete('/api/overrides/:id', async (req) => {
     const { id } = req.params as { id: string };
     db.prepare('DELETE FROM event_overrides WHERE id = ?').run(id);
     return { ok: true };
