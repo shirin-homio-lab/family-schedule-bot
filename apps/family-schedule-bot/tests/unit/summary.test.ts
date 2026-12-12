@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { openDatabase, runMigrations, type Db } from '../../src/storage/db.js';
 import { PersonsRepo } from '../../src/storage/repositories/persons.js';
-import { buildDaySummary } from '../../src/core/summary.js';
+import { buildDaySummary, buildEmptyDayText } from '../../src/core/summary.js';
 import { splitText } from '../../src/bot/sender.js';
 
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), '../../migrations');
@@ -36,10 +36,10 @@ describe('buildDaySummary', () => {
     addEvent(masha, 'Плавание', '17:00', '18:30');
     addEvent(masha, 'Английский', '10:00', '11:00');
     const text = buildDaySummary(db, MONDAY, { channelTz: 'Europe/Moscow', headerKind: 'today' });
-    expect(text).toContain('**Сегодня, 7 декабря (пн)**');
+    expect(text).toContain('**📅 Сегодня, 7 декабря (пн)**');
     expect(text).toContain('**Маша**');
     expect(text!.indexOf('Английский')).toBeLessThan(text!.indexOf('Плавание'));
-    expect(text).toContain('• Плавание — 17:00–18:30');
+    expect(text).toContain('• 🎨 Плавание — 17:00–18:30');
   });
 
   it('renders all-day events without time', () => {
@@ -52,7 +52,7 @@ describe('buildDaySummary', () => {
       "INSERT INTO event_recurrences (id, event_id, weekday, week_parity) VALUES (?, ?, 0, 'any')",
     ).run(randomUUID(), id);
     const text = buildDaySummary(db, MONDAY, { channelTz: 'Europe/Moscow', headerKind: 'today' });
-    expect(text).toContain('• Удалёнка — весь день');
+    expect(text).toContain('• 💻 Удалёнка — весь день');
   });
 
   it('marks timezone when person tz differs from channel tz', () => {
@@ -87,7 +87,33 @@ describe('buildDaySummary', () => {
       "INSERT INTO pending_days (id, person_id, date, source, status) VALUES (?, ?, ?, 'duty', 'awaiting')",
     ).run(randomUUID(), grandma, MONDAY);
     const text = buildDaySummary(db, MONDAY, { channelTz: 'Europe/Moscow', headerKind: 'today' });
-    expect(text).toContain('❓ не подтверждено');
+    expect(text).toContain('🌡️ Дежурство');
+    expect(text).toContain('⏳ не подтверждено');
+  });
+
+  it('uses the agreed emoji for event types and empty days', () => {
+    const person = persons.create({ name: 'Участник', binding_status: 'active' }).id;
+    for (const [type, emoji] of [
+      ['club', '🎨'],
+      ['training', '⚽'],
+      ['remote_work', '💻'],
+      ['work', '💼'],
+      ['duty', '🌡️'],
+      ['other', '📌'],
+    ] as const) {
+      const id = randomUUID();
+      db.prepare(
+        "INSERT INTO events (id, person_id, title, type, kind, all_day) VALUES (?, ?, ?, ?, 'recurring', 1)",
+      ).run(id, person, type, type);
+      db.prepare(
+        "INSERT INTO event_recurrences (id, event_id, weekday, week_parity) VALUES (?, ?, 0, 'any')",
+      ).run(randomUUID(), id);
+      const text = buildDaySummary(db, MONDAY, { channelTz: 'Europe/Moscow', headerKind: 'today' });
+      expect(text).toContain(`${emoji} ${type}`);
+      db.prepare('DELETE FROM event_recurrences WHERE event_id = ?').run(id);
+      db.prepare('DELETE FROM events WHERE id = ?').run(id);
+    }
+    expect(buildEmptyDayText('today', MONDAY)).toContain('🌤️ Событий нет.');
   });
 
   it('returns null for empty day', () => {

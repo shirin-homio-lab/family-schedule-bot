@@ -25,7 +25,11 @@ describe('006_spec_compliance migration', () => {
       );
     }
 
-    expect(runMigrations(db, migrationsDir)).toEqual(['006_spec_compliance.sql']);
+    expect(runMigrations(db, migrationsDir)).toEqual([
+      '006_spec_compliance.sql',
+      '007_recurrence_times.sql',
+      '008_digest_filters.sql',
+    ]);
     expect(
       db.prepare("SELECT 1 FROM pragma_table_info('scheduled_jobs') WHERE name = 'available_at'").get(),
     ).toBeDefined();
@@ -44,5 +48,41 @@ describe('006_spec_compliance migration', () => {
       week: true,
       member_picker: true,
     });
+  });
+
+  it('copies event times into recurrences in migration 007', () => {
+    const db = openDatabase(':memory:');
+    db.exec('CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
+    for (const file of [
+      '001_persons_groups.sql',
+      '002_events.sql',
+      '003_holidays.sql',
+      '004_visibility.sql',
+      '005_confirmations_invites_jobs.sql',
+      '006_spec_compliance.sql',
+    ]) {
+      db.exec(readFileSync(join(migrationsDir, file), 'utf8'));
+      db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(
+        file,
+        new Date().toISOString(),
+      );
+    }
+    db.prepare(
+      "INSERT INTO persons (id, name, created_at, updated_at) VALUES ('person-1', 'Маша', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
+    ).run();
+    db.prepare(
+      "INSERT INTO events (id, person_id, title, type, kind, start_time, end_time) VALUES ('event-1', 'person-1', 'Тренировка', 'training', 'recurring', '18:00', '19:00')",
+    ).run();
+    db.prepare(
+      "INSERT INTO event_recurrences (id, event_id, weekday, week_parity) VALUES ('recurrence-1', 'event-1', 0, 'any')",
+    ).run();
+
+    expect(runMigrations(db, migrationsDir)).toEqual([
+      '007_recurrence_times.sql',
+      '008_digest_filters.sql',
+    ]);
+    expect(
+      db.prepare('SELECT start_time, end_time FROM event_recurrences WHERE id = ?').get('recurrence-1'),
+    ).toEqual({ start_time: '18:00', end_time: '19:00' });
   });
 });

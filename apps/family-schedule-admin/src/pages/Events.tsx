@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@maxhub/max-ui';
-import { api, type Member, type ScheduleEvent } from '../api/client';
+import { api, type Member, type Recurrence, type ScheduleEvent } from '../api/client';
 import { SchedulePreview } from '../components/SchedulePreview';
 
 const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
@@ -12,10 +12,10 @@ const TYPES: [string, string][] = [
   ['duty', 'Дежурство'],
   ['other', 'Другое'],
 ];
-const PARITIES: [string, string][] = [
+const PARITIES: [Recurrence['week_parity'], string][] = [
   ['any', 'каждую неделю'],
-  ['even', 'чётные недели'],
-  ['odd', 'нечётные недели'],
+  ['even', 'чётные числа'],
+  ['odd', 'нечётные числа'],
 ];
 
 export function EventsPage() {
@@ -31,8 +31,7 @@ export function EventsPage() {
   const [allDay, setAllDay] = useState(false);
   const [start, setStart] = useState('18:00');
   const [end, setEnd] = useState('19:00');
-  const [weekdays, setWeekdays] = useState<number[]>([]);
-  const [parity, setParity] = useState('any');
+  const [recurrences, setRecurrences] = useState<Recurrence[]>([]);
   const [needsConfirmation, setNeedsConfirmation] = useState(false);
 
   const [overrideFor, setOverrideFor] = useState<string | null>(null);
@@ -61,8 +60,8 @@ export function EventsPage() {
 
   useEffect(loadEvents, [personId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const toggleWeekday = (wd: number) =>
-    setWeekdays((prev) => (prev.includes(wd) ? prev.filter((d) => d !== wd) : [...prev, wd]));
+  const updateRecurrence = (index: number, patch: Partial<Recurrence>) =>
+    setRecurrences((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)));
 
   const create = async () => {
     setError('');
@@ -79,14 +78,11 @@ export function EventsPage() {
           start_time: allDay ? undefined : start,
           end_time: allDay ? undefined : end,
           needs_confirmation: needsConfirmation,
-          recurrences:
-            kind === 'recurring'
-              ? weekdays.map((wd) => ({ weekday: wd, week_parity: parity }))
-              : undefined,
+          recurrences: kind === 'recurring' ? recurrences : undefined,
         }),
       });
       setTitle('');
-      setWeekdays([]);
+      setRecurrences([]);
       await loadEvents();
     } catch (e) {
       setError((e as Error).message);
@@ -168,24 +164,63 @@ export function EventsPage() {
           </label>
         </div>
         {kind === 'recurring' ? (
-          <div className="row">
-            {WEEKDAYS.map((name, wd) => (
-              <label key={wd} className="row">
-                <input
-                  type="checkbox"
-                  checked={weekdays.includes(wd)}
-                  onChange={() => toggleWeekday(wd)}
-                />
-                {name}
-              </label>
+          <div>
+            {recurrences.map((recurrence, index) => (
+              <div className="row" key={index}>
+                <select
+                  value={recurrence.weekday}
+                  onChange={(e) => updateRecurrence(index, { weekday: Number(e.target.value) })}
+                >
+                  {WEEKDAYS.map((name, wd) => (
+                    <option key={wd} value={wd}>{name}</option>
+                  ))}
+                </select>
+                <select
+                  value={recurrence.week_parity}
+                  onChange={(e) =>
+                    updateRecurrence(index, {
+                      week_parity: e.target.value as Recurrence['week_parity'],
+                    })
+                  }
+                >
+                  {PARITIES.map(([value, label]) => (
+                    <option key={value} value={value}>{label}</option>
+                  ))}
+                </select>
+                {!allDay && (
+                  <>
+                    <input
+                      type="time"
+                      value={recurrence.start_time ?? ''}
+                      onChange={(e) => updateRecurrence(index, { start_time: e.target.value })}
+                    />
+                    <input
+                      type="time"
+                      value={recurrence.end_time ?? ''}
+                      onChange={(e) => updateRecurrence(index, { end_time: e.target.value })}
+                    />
+                  </>
+                )}
+                <Button
+                  variant="ghost"
+                  size="small"
+                  onClick={() => setRecurrences((prev) => prev.filter((_, i) => i !== index))}
+                >
+                  Убрать
+                </Button>
+              </div>
             ))}
-            <select value={parity} onChange={(e) => setParity(e.target.value)}>
-              {PARITIES.map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
-            </select>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                setRecurrences((prev) => [
+                  ...prev,
+                  { weekday: 0, week_parity: 'any', start_time: start, end_time: end },
+                ])
+              }
+            >
+              Добавить день
+            </Button>
           </div>
         ) : (
           <div className="row">
@@ -200,7 +235,7 @@ export function EventsPage() {
             <input type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} />
             весь день
           </label>
-          {!allDay && (
+          {!allDay && kind === 'once' && (
             <>
               <label>
                 С
@@ -218,11 +253,11 @@ export function EventsPage() {
               checked={needsConfirmation}
               onChange={(e) => setNeedsConfirmation(e.target.checked)}
             />
-            требует подтверждения
+            Запрашивать у участника подтверждение перед событием
           </label>
           <Button
             onClick={create}
-            disabled={!title.trim() || (kind === 'recurring' && weekdays.length === 0)}
+            disabled={!title.trim() || (kind === 'recurring' && recurrences.length === 0)}
           >
             Создать
           </Button>
@@ -246,8 +281,9 @@ export function EventsPage() {
                       (r.week_parity === 'any'
                         ? ''
                         : r.week_parity === 'even'
-                          ? ' (чёт.)'
-                          : ' (нечёт.)'),
+                          ? ' (чёт. числа)'
+                          : ' (нечёт. числа)') +
+                      (r.start_time && r.end_time ? ` ${r.start_time}–${r.end_time}` : ''),
                   )
                   .join(', ')}
               </span>

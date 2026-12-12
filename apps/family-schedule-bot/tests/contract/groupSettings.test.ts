@@ -49,6 +49,35 @@ describe('group delivery settings', () => {
     });
   });
 
+  it('returns and updates digest weekdays and event types', async () => {
+    const initial = await app.inject({ method: 'GET', url: '/api/group-settings' });
+    expect(initial.json().digest_weekdays).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(initial.json().digest_event_types).toEqual([
+      'club',
+      'training',
+      'remote_work',
+      'work',
+      'duty',
+      'other',
+    ]);
+
+    const updated = await app.inject({
+      method: 'PATCH',
+      url: '/api/group-settings',
+      payload: { digest_weekdays: [0, 2, 4], digest_event_types: ['training'] },
+    });
+    expect(updated.statusCode).toBe(200);
+    expect(updated.json().digest_weekdays).toEqual([0, 2, 4]);
+    expect(updated.json().digest_event_types).toEqual(['training']);
+
+    const invalid = await app.inject({
+      method: 'PATCH',
+      url: '/api/group-settings',
+      payload: { digest_weekdays: [7] },
+    });
+    expect(invalid.statusCode).toBe(422);
+  });
+
   it('cancels disabled jobs and recreates them when enabled', async () => {
     expect(db.prepare("SELECT COUNT(*) AS c FROM scheduled_jobs WHERE status = 'pending'").get()).toEqual({ c: 2 });
 

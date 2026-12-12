@@ -84,7 +84,7 @@ export function registerBindingsRoutes(
     if (updated.max_user_id) {
       void sender.sendText(
         updated.max_user_id,
-        `Готово, ${updated.name}! Владелец подтвердил доступ. Напишите /menu, чтобы посмотреть расписание.`,
+        `Готово, ${updated.name}! Владелец подтвердил доступ. Теперь вам доступно расписание.`,
       );
     }
     return { ok: true, name: updated.name };

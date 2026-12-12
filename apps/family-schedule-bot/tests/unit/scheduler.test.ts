@@ -36,6 +36,16 @@ describe('Scheduler', () => {
     expect(keys).toEqual([`digest:${group.id}:2026-12-07`, `reminder:${group.id}:2026-12-07`]);
   });
 
+  it('creates digests only on selected weekdays', () => {
+    const group = groups.upsertByChatId(100);
+    groups.update(group.id, { digest_weekdays: '[0,2,4]' });
+    const scheduler = new Scheduler(db, async () => {});
+    scheduler.ensureJobsForDate(groups.getByChatId(100)!, '2026-12-08');
+    expect(db.prepare("SELECT COUNT(*) AS c FROM scheduled_jobs WHERE type = 'digest'").get()).toEqual({ c: 0 });
+    scheduler.ensureJobsForDate(groups.getByChatId(100)!, '2026-12-09');
+    expect(db.prepare("SELECT COUNT(*) AS c FROM scheduled_jobs WHERE type = 'digest'").get()).toEqual({ c: 1 });
+  });
+
   it('computes run_at in the group timezone', () => {
     const group = groups.upsertByChatId(100);
     groups.update(group.id, { timezone: 'Europe/Samara', digest_time: '08:00' });

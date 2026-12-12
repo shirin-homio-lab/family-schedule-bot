@@ -34,6 +34,7 @@ export function registerAdminApi(app: FastifyInstance, deps: AdminDeps): void {
   const guard = makeAdminGuard(deps.cfg, deps.persons);
   app.register(async (api) => {
     api.addHook('preHandler', guard);
+    api.get('/api/admin/session', async () => ({ ok: true, role: 'owner' }));
     registerMembersRoutes(api, deps.persons);
     registerEventsRoutes(api, deps.db);
     registerVisibilityRoutes(api, deps.db, deps.groups);

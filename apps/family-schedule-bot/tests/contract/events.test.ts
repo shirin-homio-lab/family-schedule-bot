@@ -29,7 +29,7 @@ beforeEach(async () => {
       kind: 'recurring',
       start_time: '18:00',
       end_time: '19:00',
-      recurrences: [{ weekday: 1, week_parity: 'any' }],
+      recurrences: [{ weekday: 1, week_parity: 'any', start_time: '18:00', end_time: '19:00' }],
     },
   });
   eventId = response.json().id as string;
@@ -46,7 +46,7 @@ describe('event administration', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       title: 'Новое название',
-      recurrences: [{ weekday: 1, week_parity: 'any' }],
+      recurrences: [{ weekday: 1, week_parity: 'any', start_time: '18:00', end_time: '19:00' }],
     });
   });
 
@@ -58,7 +58,37 @@ describe('event administration', () => {
     });
 
     expect(response.statusCode).toBe(200);
-    expect(response.json().recurrences).toEqual([{ weekday: 4, week_parity: 'odd' }]);
+    expect(response.json().recurrences).toEqual([
+      { weekday: 4, week_parity: 'odd', start_time: '18:00', end_time: '19:00' },
+    ]);
+  });
+
+  it('stores an independent interval for each recurrence', async () => {
+    const personId = db.prepare('SELECT person_id FROM events WHERE id = ?').get(eventId) as {
+      person_id: string;
+    };
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/events',
+      payload: {
+        person_id: personId.person_id,
+        title: 'Разное время',
+        type: 'training',
+        kind: 'recurring',
+        start_time: '10:00',
+        end_time: '11:00',
+        recurrences: [
+          { weekday: 0, week_parity: 'even', start_time: '18:00', end_time: '19:00' },
+          { weekday: 2, week_parity: 'any', start_time: '17:00', end_time: '18:30' },
+        ],
+      },
+    });
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json().recurrences).toEqual([
+      { weekday: 0, week_parity: 'even', start_time: '18:00', end_time: '19:00' },
+      { weekday: 2, week_parity: 'any', start_time: '17:00', end_time: '18:30' },
+    ]);
   });
 
   it('rejects an invalid reschedule interval', async () => {

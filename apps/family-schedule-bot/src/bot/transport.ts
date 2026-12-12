@@ -25,10 +25,7 @@ export async function startTransport(
   const info = { username: (me as { username?: string }).username };
 
   try {
-    await bot.api.setMyCommands([
-      { name: 'menu', description: 'Меню семейного расписания' },
-      { name: 'start', description: 'Запустить бота' },
-    ]);
+    await bot.api.setMyCommands([{ name: 'start', description: 'Запустить бота' }]);
     logger.info('bot commands registered');
   } catch (err) {
     logger.error({ err: String(err) }, 'failed to register bot commands');

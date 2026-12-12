@@ -9,6 +9,8 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 interface RecurrenceBody {
   weekday: number;
   week_parity?: string;
+  start_time?: string | null;
+  end_time?: string | null;
 }
 
 interface EventBody {
@@ -48,6 +50,12 @@ function validateEvent(body: EventBody, partial: boolean): string | null {
       if (r.week_parity && !['any', 'even', 'odd'].includes(r.week_parity)) {
         return 'week_parity must be any, even or odd';
       }
+      if (r.start_time !== undefined || r.end_time !== undefined) {
+        if (!r.start_time || !r.end_time || !HHMM.test(r.start_time) || !HHMM.test(r.end_time)) {
+          return 'recurrence start_time and end_time must be HH:MM';
+        }
+        if (r.end_time <= r.start_time) return 'recurrence end_time must be after start_time';
+      }
     }
   }
   if (!partial && kind === 'recurring' && (!body.recurrences || body.recurrences.length === 0)) {
@@ -67,7 +75,7 @@ function eventWithDetails(db: Db, id: string) {
   const event = db.prepare('SELECT * FROM events WHERE id = ?').get(id);
   if (!event) return null;
   const recurrences = db
-    .prepare('SELECT weekday, week_parity FROM event_recurrences WHERE event_id = ?')
+    .prepare('SELECT weekday, week_parity, start_time, end_time FROM event_recurrences WHERE event_id = ?')
     .all(id);
   const overrides = db
     .prepare('SELECT id, date, action, new_start, new_end FROM event_overrides WHERE event_id = ?')
@@ -114,8 +122,15 @@ export function registerEventsRoutes(app: FastifyInstance, db: Db): void {
       );
       for (const r of body.recurrences ?? []) {
         db.prepare(
-          'INSERT INTO event_recurrences (id, event_id, weekday, week_parity) VALUES (?, ?, ?, ?)',
-        ).run(randomUUID(), id, r.weekday, r.week_parity ?? 'any');
+          'INSERT INTO event_recurrences (id, event_id, weekday, week_parity, start_time, end_time) VALUES (?, ?, ?, ?, ?, ?)',
+        ).run(
+          randomUUID(),
+          id,
+          r.weekday,
+          r.week_parity ?? 'any',
+          body.all_day ? null : (r.start_time ?? body.start_time),
+          body.all_day ? null : (r.end_time ?? body.end_time),
+        );
       }
       db.exec('COMMIT');
     } catch (err) {
@@ -143,7 +158,7 @@ export function registerEventsRoutes(app: FastifyInstance, db: Db): void {
       recurrences:
         body.recurrences ??
         (db
-          .prepare('SELECT weekday, week_parity FROM event_recurrences WHERE event_id = ?')
+          .prepare('SELECT weekday, week_parity, start_time, end_time FROM event_recurrences WHERE event_id = ?')
           .all(id) as RecurrenceBody[]),
     };
     const error = validateEvent(merged, false);
@@ -173,8 +188,15 @@ export function registerEventsRoutes(app: FastifyInstance, db: Db): void {
         db.prepare('DELETE FROM event_recurrences WHERE event_id = ?').run(id);
         for (const r of body.recurrences) {
           db.prepare(
-            'INSERT INTO event_recurrences (id, event_id, weekday, week_parity) VALUES (?, ?, ?, ?)',
-          ).run(randomUUID(), id, r.weekday, r.week_parity ?? 'any');
+            'INSERT INTO event_recurrences (id, event_id, weekday, week_parity, start_time, end_time) VALUES (?, ?, ?, ?, ?, ?)',
+          ).run(
+            randomUUID(),
+            id,
+            r.weekday,
+            r.week_parity ?? 'any',
+            merged.all_day ? null : (r.start_time ?? merged.start_time),
+            merged.all_day ? null : (r.end_time ?? merged.end_time),
+          );
         }
       }
       db.exec('COMMIT');

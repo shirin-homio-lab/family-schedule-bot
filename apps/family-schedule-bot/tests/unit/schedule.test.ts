@@ -20,22 +20,24 @@ let mamaId: string;
 function addEvent(opts: {
   personId: string;
   title?: string;
+  type?: string;
   kind?: 'recurring' | 'once';
   date?: string;
   allDay?: boolean;
   start?: string | null;
   end?: string | null;
-  recurrences?: { weekday: number; parity?: string }[];
+  recurrences?: { weekday: number; parity?: string; start?: string; end?: string }[];
   needsConfirmation?: boolean;
 }): string {
   const id = randomUUID();
   db.prepare(
     `INSERT INTO events (id, person_id, title, type, kind, date, all_day, start_time, end_time, needs_confirmation)
-     VALUES (?, ?, ?, 'club', ?, ?, ?, ?, ?, ?)`,
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     opts.personId,
     opts.title ?? 'Событие',
+    opts.type ?? 'club',
     opts.kind ?? 'recurring',
     opts.date ?? null,
     opts.allDay ? 1 : 0,
@@ -45,8 +47,8 @@ function addEvent(opts: {
   );
   for (const r of opts.recurrences ?? []) {
     db.prepare(
-      'INSERT INTO event_recurrences (id, event_id, weekday, week_parity) VALUES (?, ?, ?, ?)',
-    ).run(randomUUID(), id, r.weekday, r.parity ?? 'any');
+      'INSERT INTO event_recurrences (id, event_id, weekday, week_parity, start_time, end_time) VALUES (?, ?, ?, ?, ?, ?)',
+    ).run(randomUUID(), id, r.weekday, r.parity ?? 'any', r.start ?? null, r.end ?? null);
   }
   return id;
 }
@@ -65,7 +67,7 @@ describe('getDaySchedule', () => {
     expect(getDaySchedule(db, TUESDAY)).toEqual([]);
   });
 
-  it('respects week parity (even/odd)', () => {
+  it('respects calendar date parity (even/odd)', () => {
     const parity = weekParity(MONDAY);
     addEvent({ personId: mamaId, title: 'Чётная', recurrences: [{ weekday: 0, parity }] });
     addEvent({
@@ -75,6 +77,35 @@ describe('getDaySchedule', () => {
     });
     expect(getDaySchedule(db, MONDAY).map((i) => i.title)).toEqual(['Чётная']);
     expect(getDaySchedule(db, NEXT_MONDAY).map((i) => i.title)).toEqual(['Нечётная']);
+  });
+
+  it('uses the interval of the matching recurrence', () => {
+    addEvent({
+      personId: mamaId,
+      recurrences: [
+        { weekday: 0, parity: 'even', start: '18:00', end: '19:00' },
+        { weekday: 0, parity: 'odd', start: '19:00', end: '20:00' },
+      ],
+    });
+    expect(getDaySchedule(db, '2026-12-14')[0]).toMatchObject({
+      startTime: '18:00',
+      endTime: '19:00',
+    });
+    expect(getDaySchedule(db, MONDAY)[0]).toMatchObject({ startTime: '19:00', endTime: '20:00' });
+  });
+
+  it('treats day 31 and day 1 as odd', () => {
+    expect(weekParity('2026-12-31')).toBe('odd');
+    expect(weekParity('2027-01-01')).toBe('odd');
+  });
+
+  it('filters events by selected types', () => {
+    addEvent({ personId: mamaId, title: 'Кружок', type: 'club', recurrences: [{ weekday: 0 }] });
+    addEvent({ personId: mamaId, title: 'Тренировка', type: 'training', recurrences: [{ weekday: 0 }] });
+    expect(getDaySchedule(db, MONDAY, { eventTypes: ['training'] }).map((item) => item.title)).toEqual([
+      'Тренировка',
+    ]);
+    expect(getDaySchedule(db, MONDAY, { eventTypes: [] })).toEqual([]);
   });
 
   it('matches once events only on their date', () => {

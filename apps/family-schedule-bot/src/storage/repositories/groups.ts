@@ -31,12 +31,35 @@ export function parseGroupButtons(raw: string): GroupButtons {
   }
 }
 
+export const DIGEST_EVENT_TYPES = ['club', 'training', 'remote_work', 'work', 'duty', 'other'] as const;
+export const ALL_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
+
+export function parseDigestWeekdays(raw: string): number[] {
+  try {
+    const value = JSON.parse(raw) as unknown;
+    return Array.isArray(value) ? value.filter((day) => Number.isInteger(day)) as number[] : ALL_WEEKDAYS;
+  } catch {
+    return ALL_WEEKDAYS;
+  }
+}
+
+export function parseDigestEventTypes(raw: string): string[] {
+  try {
+    const value = JSON.parse(raw) as unknown;
+    return Array.isArray(value) ? value.filter((type): type is string => typeof type === 'string') : [...DIGEST_EVENT_TYPES];
+  } catch {
+    return [...DIGEST_EVENT_TYPES];
+  }
+}
+
 export interface Group {
   id: string;
   max_chat_id: number;
   timezone: string;
   digest_enabled: number;
   digest_time: string;
+  digest_weekdays: string;
+  digest_event_types: string;
   digest_on_empty: number;
   reminder_enabled: number;
   reminder_time: string;
@@ -86,6 +109,8 @@ export class GroupsRepo {
         | 'timezone'
         | 'digest_enabled'
         | 'digest_time'
+        | 'digest_weekdays'
+        | 'digest_event_types'
         | 'digest_on_empty'
         | 'reminder_enabled'
         | 'reminder_time'
@@ -99,13 +124,15 @@ export class GroupsRepo {
     const next = { ...current, ...patch };
     this.db
       .prepare(
-        `UPDATE groups SET timezone = ?, digest_enabled = ?, digest_time = ?, digest_on_empty = ?,
-         reminder_enabled = ?, reminder_time = ?, buttons = ? WHERE id = ?`,
+        `UPDATE groups SET timezone = ?, digest_enabled = ?, digest_time = ?, digest_weekdays = ?,
+         digest_event_types = ?, digest_on_empty = ?, reminder_enabled = ?, reminder_time = ?, buttons = ? WHERE id = ?`,
       )
       .run(
         next.timezone,
         next.digest_enabled,
         next.digest_time,
+        next.digest_weekdays,
+        next.digest_event_types,
         next.digest_on_empty,
         next.reminder_enabled,
         next.reminder_time,

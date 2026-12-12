@@ -71,6 +71,14 @@ async function notifyOwner(deps: Deps, applicant: Person, profile: string): Prom
   );
 }
 
+async function notifyOwnerSafely(deps: Deps, applicant: Person, profile: string): Promise<void> {
+  try {
+    await notifyOwner(deps, applicant, profile);
+  } catch (err) {
+    logger.error({ err: String(err), personId: applicant.id }, 'owner binding notification failed');
+  }
+}
+
 function submitBinding(deps: Deps, session: BindingSession, name: string): Person {
   deps.db.exec('BEGIN');
   try {
@@ -125,10 +133,15 @@ export function registerBinding(bot: Bot, deps: Deps): void {
       return;
     }
 
+    if (existing && existing.active === 1 && existing.binding_status === 'pending') {
+      await ctx.reply('Ваша заявка уже ожидает подтверждения владельца.');
+      return;
+    }
+
     const code = (ctx as { startPayload?: string }).startPayload;
     const invite = code ? findUsableInvite(deps.db, code) : null;
     if (!invite) {
-      await ctx.reply('Этот бот — семейный, доступ по приглашению владельца.');
+      await ctx.reply('Доступ запрещен');
       return;
     }
 
@@ -163,15 +176,17 @@ export function registerBinding(bot: Bot, deps: Deps): void {
       return;
     }
 
+    let applicant: Person;
     try {
-      const applicant = submitBinding(deps, session, session.suggested_name ?? 'Новый участник');
-      await deps.sender.answerCallback(callback.callback_id, chatId, 'Заявка отправлена владельцу.');
-      await notifyOwner(deps, applicant, session.max_profile_name ?? applicant.name);
-      logger.info({ personId: applicant.id }, 'binding request created');
+      applicant = submitBinding(deps, session, session.suggested_name ?? 'Новый участник');
     } catch (err) {
       logger.error({ err: String(err), userId }, 'binding request failed');
       await deps.sender.answerCallback(callback.callback_id, chatId, 'Не удалось отправить заявку. Начните по ссылке ещё раз.');
+      return;
     }
+    await deps.sender.answerCallback(callback.callback_id, chatId, 'Заявка отправлена владельцу.');
+    logger.info({ personId: applicant.id }, 'binding request created');
+    await notifyOwnerSafely(deps, applicant, session.max_profile_name ?? applicant.name);
   });
 
   bot.on('message_created', async (ctx, next) => {
@@ -188,15 +203,17 @@ export function registerBinding(bot: Bot, deps: Deps): void {
       return;
     }
 
+    let applicant: Person;
     try {
-      const applicant = submitBinding(deps, session, name);
-      await ctx.reply(`Здравствуйте, ${name}! Заявка отправлена владельцу. Я напишу, когда её подтвердят.`);
-      await notifyOwner(deps, applicant, session.max_profile_name ?? name);
-      logger.info({ personId: applicant.id }, 'binding request created');
+      applicant = submitBinding(deps, session, name);
     } catch (err) {
       logger.error({ err: String(err), userId }, 'binding request failed');
       await ctx.reply('Не удалось отправить заявку. Начните по ссылке ещё раз.');
+      return;
     }
+    await ctx.reply(`Здравствуйте, ${name}! Заявка отправлена владельцу. Я напишу, когда её подтвердят.`);
+    logger.info({ personId: applicant.id }, 'binding request created');
+    await notifyOwnerSafely(deps, applicant, session.max_profile_name ?? name);
   });
 
   bot.action(/^bind:(a|r):(.+)$/, async (ctx) => {

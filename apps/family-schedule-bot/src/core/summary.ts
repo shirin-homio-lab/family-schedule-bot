@@ -7,8 +7,17 @@ export interface SummaryContext {
   headerKind: 'today' | 'tomorrow';
 }
 
+const EVENT_EMOJI: Record<string, string> = {
+  club: '🎨',
+  training: '⚽',
+  remote_work: '💻',
+  work: '💼',
+  duty: '🌡️',
+  other: '📌',
+};
+
 function headerText(kind: 'today' | 'tomorrow', date: string): string {
-  return `${kind === 'today' ? 'Сегодня' : 'Завтра'}, ${formatDateRu(date)}`;
+  return `📅 ${kind === 'today' ? 'Сегодня' : 'Завтра'}, ${formatDateRu(date)}`;
 }
 
 function renderItem(item: ScheduleItem, channelTz: string): string {
@@ -17,8 +26,9 @@ function renderItem(item: ScheduleItem, channelTz: string): string {
     item.personTimezone !== channelTz
       ? ` (время: ${item.personName}, ${utcOffsetLabel(item.personTimezone, new Date())})`
       : '';
-  const pendingMark = item.pending === 'awaiting' ? ' ❓ не подтверждено' : '';
-  return `• ${item.title} — ${time}${tzMark}${pendingMark}`;
+  const pendingMark =
+    item.pending === 'awaiting' ? ' ⏳ не подтверждено' : item.pending === 'confirmed' ? ' ✅' : '';
+  return `• ${EVENT_EMOJI[item.type] ?? '📌'} ${item.title} — ${time}${tzMark}${pendingMark}`;
 }
 
 export function buildDaySummary(
@@ -44,7 +54,7 @@ export function buildDaySummary(
 }
 
 export function buildEmptyDayText(kind: 'today' | 'tomorrow', date: string): string {
-  return `**${headerText(kind, date)}**\nСобытий нет.`;
+  return `**${headerText(kind, date)}**\n🌤️ Событий нет.`;
 }
 
 export function buildWeekSummary(
@@ -59,7 +69,7 @@ export function buildWeekSummary(
     const date = addDays(startDate, i);
     const items = getDaySchedule(db, date, query);
     if (items.length === 0) continue;
-    const lines: string[] = [`**${formatDateRu(date)}**`];
+    const lines: string[] = [`**📅 ${formatDateRu(date)}**`];
     let currentPerson: string | null = null;
     for (const item of items) {
       if (item.personName !== currentPerson) {

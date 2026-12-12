@@ -16,6 +16,7 @@ export interface ScheduleItem {
 
 export interface DayQuery {
   personIds?: string[];
+  eventTypes?: string[];
   hiddenEventIds?: ReadonlySet<string>;
 }
 
@@ -42,6 +43,8 @@ interface RecurrenceRow {
   event_id: string;
   weekday: number;
   week_parity: string;
+  start_time: string | null;
+  end_time: string | null;
 }
 
 interface OverrideRow {
@@ -67,7 +70,10 @@ export function getDaySchedule(db: Db, date: string, query: DayQuery = {}): Sche
   const byId = new Map(allowed.map((p) => [p.id, p]));
 
   const events = (db.prepare('SELECT * FROM events WHERE active = 1').all() as EventRow[]).filter(
-    (e) => byId.has(e.person_id) && !query.hiddenEventIds?.has(e.id),
+    (e) =>
+      byId.has(e.person_id) &&
+      (!query.eventTypes || query.eventTypes.includes(e.type)) &&
+      !query.hiddenEventIds?.has(e.id),
   );
   const recurrences = db.prepare('SELECT * FROM event_recurrences').all() as RecurrenceRow[];
   const overrides = new Map(
@@ -87,21 +93,21 @@ export function getDaySchedule(db: Db, date: string, query: DayQuery = {}): Sche
   const items: ScheduleItem[] = [];
 
   for (const event of events) {
-    const matches =
-      event.kind === 'once'
-        ? event.date === date
-        : recurrences.some(
+    const recurrence =
+      event.kind === 'recurring'
+        ? recurrences.find(
             (r) =>
               r.event_id === event.id &&
               r.weekday === wd &&
               (r.week_parity === 'any' || r.week_parity === parity),
-          );
-    if (!matches) continue;
+          )
+        : undefined;
+    if (event.kind === 'once' ? event.date !== date : !recurrence) continue;
 
     const override = overrides.get(event.id);
     if (override?.action === 'cancel') continue;
-    let startTime = event.start_time;
-    let endTime = event.end_time;
+    let startTime = recurrence?.start_time ?? event.start_time;
+    let endTime = recurrence?.end_time ?? event.end_time;
     if (override?.action === 'reschedule') {
       startTime = override.new_start ?? startTime;
       endTime = override.new_end ?? endTime;

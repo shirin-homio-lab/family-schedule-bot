@@ -169,6 +169,25 @@ describe('invites and binding (FR-026, FR-029)', () => {
     expect(persons.list(true)).toHaveLength(2);
   });
 
+  it('keeps a submitted request when owner notification fails', async () => {
+    persons.update(ownerId, { max_user_id: 111 });
+    const invite = createInvite(db, ownerId);
+    const harness = bindingHarness();
+    await harness.started(harness.context({ startPayload: invite.code }));
+    await harness.action(
+      harness.context({ callback: { callback_id: 'c1', payload: 'bind-name:n' } }),
+    );
+    vi.mocked(harness.sender.sendKeyboard).mockRejectedValue(new Error('MAX unavailable'));
+    await harness.message(harness.context({ message: { body: { text: 'Рита' } } }));
+
+    expect(persons.getByMaxUserId(555)).toMatchObject({ name: 'Рита', binding_status: 'pending' });
+    expect(harness.replies).toContain(
+      'Здравствуйте, Рита! Заявка отправлена владельцу. Я напишу, когда её подтвердят.',
+    );
+    await harness.started(harness.context({ startPayload: invite.code }));
+    expect(harness.replies.at(-1)).toBe('Ваша заявка уже ожидает подтверждения владельца.');
+  });
+
   it('keeps the invite and session when profile creation rolls back', async () => {
     const invite = createInvite(db, ownerId);
     const harness = bindingHarness();

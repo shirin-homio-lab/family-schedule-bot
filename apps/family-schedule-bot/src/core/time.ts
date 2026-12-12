@@ -63,7 +63,7 @@ export function isoWeekNumber(dateStr: string): number {
 }
 
 export function weekParity(dateStr: string): 'even' | 'odd' {
-  return isoWeekNumber(dateStr) % 2 === 0 ? 'even' : 'odd';
+  return Number(dateStr.slice(8, 10)) % 2 === 0 ? 'even' : 'odd';
 }
 
 function tzOffsetMinutes(tz: string, utcMs: number): number {

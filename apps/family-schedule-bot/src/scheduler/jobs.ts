@@ -1,11 +1,15 @@
 import type { Db } from '../storage/db.js';
-import type { Group } from '../storage/repositories/groups.js';
+import {
+  parseDigestEventTypes,
+  parseDigestWeekdays,
+  type Group,
+} from '../storage/repositories/groups.js';
 import type { Person } from '../storage/repositories/persons.js';
 import type { Sender } from '../bot/sender.js';
 import { buildDaySummary, buildEmptyDayText } from '../core/summary.js';
 import { visiblePersonIdsForGroup } from '../core/visibility.js';
 import { createConfirmationRequest } from '../core/confirmations.js';
-import { formatDateRu } from '../core/time.js';
+import { formatDateRu, weekdayOf } from '../core/time.js';
 import type { JobExecutor, ScheduledJob } from './index.js';
 
 interface JobDeps {
@@ -22,10 +26,17 @@ function sendGroupSummary(
   const group = db.prepare('SELECT * FROM groups WHERE id = ?').get(groupId) as Group | undefined;
   if (!group || !group.active) return;
   if (headerKind === 'today' && !group.digest_enabled) return;
+  if (headerKind === 'today' && !parseDigestWeekdays(group.digest_weekdays).includes(weekdayOf(date))) return;
   if (headerKind === 'tomorrow' && !group.reminder_enabled) return;
 
   const personIds = visiblePersonIdsForGroup(db, group.id);
-  const text = buildDaySummary(db, date, { channelTz: group.timezone, headerKind }, { personIds });
+  const eventTypes = headerKind === 'today' ? parseDigestEventTypes(group.digest_event_types) : undefined;
+  const text = buildDaySummary(
+    db,
+    date,
+    { channelTz: group.timezone, headerKind },
+    { personIds, eventTypes },
+  );
   if (!text) {
     if (headerKind === 'today' && !group.digest_on_empty) return;
     if (headerKind === 'tomorrow') return;

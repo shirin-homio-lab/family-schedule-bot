@@ -47,11 +47,11 @@ beforeEach(() => {
 describe('commandPattern (групповые упоминания MAX)', () => {
   it('matches plain, mention-suffixed and mention-prefixed commands', async () => {
     const { commandPattern } = await import('../../src/bot/handlers/scheduleQuery.js');
-    const re = commandPattern('menu');
-    expect(re.test('/menu')).toBe(true);
-    expect(re.test('/menu@se15266037_bot')).toBe(true);
-    expect(re.test('@se15266037_bot /menu')).toBe(true);
-    expect(re.test('/menux')).toBe(false);
+    const re = commandPattern('start');
+    expect(re.test('/start')).toBe(true);
+    expect(re.test('/start@se15266037_bot')).toBe(true);
+    expect(re.test('@se15266037_bot /start')).toBe(true);
+    expect(re.test('/startx')).toBe(false);
     expect(re.test('обычный текст')).toBe(false);
   });
 });
@@ -66,7 +66,7 @@ describe('bot UX contract (contracts/bot-ux.md)', () => {
 
   it('q:today returns today summary with all visible persons', () => {
     const response = respond(db, groupId, 'q:today');
-    expect(response.text).toContain('**Сегодня,');
+    expect(response.text).toContain('**📅 Сегодня,');
     expect(response.text).toContain('**Маша**');
     expect(response.text).toContain('Плавание — 17:00–18:30');
   });

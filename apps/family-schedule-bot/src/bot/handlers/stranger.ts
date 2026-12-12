@@ -2,9 +2,7 @@ import type { Bot } from '@maxhub/max-bot-api';
 import type { PersonsRepo } from '../../storage/repositories/persons.js';
 
 export function registerStrangerGuard(bot: Bot, persons: PersonsRepo): void {
-  const refused = new Set<number>();
-
-  bot.on('message_created', async (ctx, next) => {
+    bot.on('message_created', async (ctx, next) => {
     const recipient = (ctx.message as { recipient?: { chat_type?: string } } | undefined)
       ?.recipient;
     const chatType = String(recipient?.chat_type ?? '').toLowerCase();
@@ -17,9 +15,8 @@ export function registerStrangerGuard(bot: Bot, persons: PersonsRepo): void {
       return next();
     }
 
-    if (userId && !refused.has(userId)) {
-      refused.add(userId);
-      await ctx.reply('Этот бот — семейный, доступ по приглашению владельца.');
+    if (userId) {
+      await ctx.reply('Доступ запрещен');
     }
     // Посторонним цепочку не продолжаем (FR-028).
   });

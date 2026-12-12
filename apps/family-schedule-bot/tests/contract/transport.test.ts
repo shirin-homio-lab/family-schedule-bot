@@ -28,6 +28,9 @@ describe('MAX webhook transport', () => {
     } as unknown as Bot;
     const app = Fastify();
     await startTransport(bot, config, app);
+    expect(bot.api.setMyCommands).toHaveBeenCalledWith([
+      { name: 'start', description: 'Запустить бота' },
+    ]);
 
     const rejected = await app.inject({
       method: 'POST',

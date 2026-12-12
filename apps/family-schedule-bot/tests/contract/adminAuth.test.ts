@@ -48,6 +48,7 @@ beforeEach(async () => {
   app.register(async (api) => {
     api.addHook('preHandler', guard);
     api.get('/api/probe', async () => ({ ok: true }));
+    api.get('/api/admin/session', async () => ({ ok: true, role: 'owner' }));
   });
   await app.ready();
 });
@@ -60,6 +61,22 @@ describe('admin api auth (SC-005)', () => {
       headers: { 'x-max-initdata': makeInitData(OWNER_ID) },
     });
     expect(res.statusCode).toBe(200);
+  });
+
+  it('returns an owner session only to the owner', async () => {
+    const owner = await app.inject({
+      method: 'GET',
+      url: '/api/admin/session',
+      headers: { 'x-max-initdata': makeInitData(OWNER_ID) },
+    });
+    expect(owner.statusCode).toBe(200);
+    expect(owner.json()).toEqual({ ok: true, role: 'owner' });
+    const stranger = await app.inject({
+      method: 'GET',
+      url: '/api/admin/session',
+      headers: { 'x-max-initdata': makeInitData(222) },
+    });
+    expect(stranger.statusCode).toBe(403);
   });
 
   it('rejects a non-owner with 403 and no data', async () => {

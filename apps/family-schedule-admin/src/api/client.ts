@@ -12,7 +12,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   const res = await fetch(path, {
     ...options,
     headers: {
-      'Content-Type': 'application/json',
+      ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
       'X-Max-InitData': initData,
       ...(options.headers ?? {}),
     },
@@ -39,6 +39,8 @@ export interface Member {
 export interface Recurrence {
   weekday: number;
   week_parity: 'any' | 'even' | 'odd';
+  start_time: string | null;
+  end_time: string | null;
 }
 
 export interface Override {
@@ -68,6 +70,8 @@ export interface GroupSettings {
   timezone: string;
   digest_enabled: boolean;
   digest_time: string;
+  digest_weekdays: number[];
+  digest_event_types: string[];
   digest_on_empty: boolean;
   reminder_enabled: boolean;
   reminder_time: string;

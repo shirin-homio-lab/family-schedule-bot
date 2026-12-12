@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { api } from './api/client';
 import { MembersPage } from './pages/Members';
 import { EventsPage } from './pages/Events';
 import { GroupVisibilityPage } from './pages/GroupVisibility';
@@ -23,17 +24,28 @@ type TabId = (typeof TABS)[number]['id'];
 
 export function App() {
   const [tab, setTab] = useState<TabId>('members');
+  const [access, setAccess] = useState<'loading' | 'allowed' | 'denied'>('loading');
   const Active = TABS.find((t) => t.id === tab)!.component;
-  const inMax = Boolean(window.WebApp?.initData);
+
+  useEffect(() => {
+    api<{ ok: boolean }>('/api/admin/session')
+      .then(() => setAccess('allowed'))
+      .catch(() => setAccess('denied'));
+  }, []);
+
+  if (access === 'loading') return <div className="muted">Проверка доступа…</div>;
+  if (access === 'denied') {
+    return (
+      <div>
+        <h1>Личное расписание</h1>
+        <div className="error">Доступ к админке есть только у владельца.</div>
+      </div>
+    );
+  }
 
   return (
     <div>
       <h1>Семейное расписание — админка</h1>
-      {!inMax && (
-        <div className="error">
-          Мини-приложение открыто вне MAX: API будет отвечать 401. Откройте админку из чата с ботом.
-        </div>
-      )}
       <div className="tabs">
         {TABS.map((t) => (
           <button

@@ -18,7 +18,7 @@ interface Deps {
   sender: Sender;
 }
 
-// В группах клиент MAX присылает команду с упоминанием: «@bot_name /menu»
+// В группах клиент MAX присылает команду с упоминанием: «@bot_name /start»
 // (без markup, поэтому очистка упоминания в SDK не срабатывает). Принимаем оба вида.
 export function commandPattern(name: string): RegExp {
   return new RegExp(`^(?:@\\S+\\s+)?\\/${name}(?:@\\w+)?$`, 'i');
@@ -38,7 +38,6 @@ export function registerMenu(bot: Bot, deps: Deps): void {
     const menu = buildMainMenu(group ? buildGroupScope(deps.db, group.id, group.timezone).buttons : undefined);
     await deps.sender.sendKeyboard(chatId, menu.text, menu.rows ?? []);
   };
-  bot.hears(commandPattern('menu'), showMenu);
   bot.hears(commandPattern('start'), showMenu);
 }
 
@@ -67,7 +66,7 @@ export function registerScheduleQuery(bot: Bot, deps: Deps): void {
         await deps.sender.answerCallback(
           ctx.callback.callback_id,
           chatId,
-          'Этот бот — семейный, доступ по приглашению владельца.',
+          'Доступ запрещен',
         );
         return;
       }

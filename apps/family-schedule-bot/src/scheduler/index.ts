@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../storage/db.js';
-import type { Group } from '../storage/repositories/groups.js';
-import { addDays, localToUtcIso, todayInTz } from '../core/time.js';
+import { parseDigestWeekdays, type Group } from '../storage/repositories/groups.js';
+import { addDays, localToUtcIso, todayInTz, weekdayOf } from '../core/time.js';
 import { ensureConfirmationJobs } from '../core/confirmations.js';
 import { logger } from '../config/logger.js';
 
@@ -36,7 +36,7 @@ export class Scheduler {
       `INSERT OR IGNORE INTO scheduled_jobs (id, type, payload, run_at, dedupe_key)
        VALUES (?, ?, ?, ?, ?)`,
     );
-    if (group.digest_enabled) {
+    if (group.digest_enabled && parseDigestWeekdays(group.digest_weekdays).includes(weekdayOf(localDate))) {
       insert.run(
         randomUUID(),
         'digest',
