@@ -73,8 +73,8 @@ async function main(): Promise<void> {
   const app = Fastify({ logger: false });
   // Маскировка: любой некорректный запрос (чужой content-type, битое тело)
   // выглядит как 404 у незапущенного сервиса, а не как ошибка парсинга 415/400.
-  app.setErrorHandler((err, req, reply) => {
-    const status = err.statusCode ?? 500;
+  app.setErrorHandler((err: unknown, req, reply) => {
+    const status = (err as { statusCode?: number }).statusCode ?? 500;
     if (status === 400 || status === 415) {
       return reply.code(404).send({ error: 'not_found' });
     }
