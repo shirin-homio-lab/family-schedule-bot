@@ -17,3 +17,4 @@ Create_bot_site.txt
 /admin-dist/
 /migrations/
 /seeds/
+.deploy.local.md

@@ -19,6 +19,7 @@ import { Scheduler } from './scheduler/index.js';
 import { createJobExecutor } from './scheduler/jobs.js';
 import { registerAdminApi } from './admin-api/index.js';
 import { registerStatic } from './admin-api/static.js';
+import { registerHealthz } from './admin-api/healthz.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const appRoot = join(here, '..');
@@ -58,26 +59,27 @@ async function main(): Promise<void> {
     );
     return next();
   });
-  registerGroupLifecycle(bot, groups);
+  registerGroupLifecycle(bot, { groups, persons, sender });
   registerBinding(bot, { db, persons, sender });
-  registerStrangerGuard(bot, persons);
+  registerStrangerGuard(bot, { persons, groups });
   registerConfirmations(bot, { db, persons, sender });
   registerMenu(bot, { db, groups, persons, sender });
   registerScheduleQuery(bot, { db, groups, persons, sender });
 
-  const scheduler = new Scheduler(db, createJobExecutor({ db, sender }));
+  const scheduler = new Scheduler(db, createJobExecutor({ db, sender, bot, persons, groups }));
   scheduler.start();
 
   const botInfo: { username?: string } = {};
   const app = Fastify({ logger: false });
-  app.get('/healthz', async () => ({ status: 'ok' }));
+  // Снаружи сервис не светит ни одним маршрутом: healthcheck — только с localhost.
+  registerHealthz(app);
   registerAdminApi(app, { cfg, db, persons, groups, scheduler, sender, botInfo });
   const adminDist =
     process.env.ADMIN_DIST ??
     (existsSync(join(appRoot, 'admin-dist'))
       ? join(appRoot, 'admin-dist')
       : join(appRoot, '..', 'family-schedule-admin', 'dist'));
-  registerStatic(app, adminDist);
+  registerStatic(app, { distDir: adminDist, cfg, persons });
 
   Object.assign(botInfo, await startTransport(bot, cfg, app));
   await app.listen({ port: cfg.port, host: '0.0.0.0' });

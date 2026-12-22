@@ -1,38 +1,57 @@
 import type { Db } from '../storage/db.js';
+import type { Bot } from '@maxhub/max-bot-api';
 import {
   parseDigestEventTypes,
   parseDigestWeekdays,
+  GroupsRepo,
   type Group,
 } from '../storage/repositories/groups.js';
-import type { Person } from '../storage/repositories/persons.js';
+import type { PersonsRepo, Person } from '../storage/repositories/persons.js';
 import type { Sender } from '../bot/sender.js';
+import { isOwnerPresent } from '../bot/ownerGate.js';
 import { buildDaySummary, buildEmptyDayText } from '../core/summary.js';
 import { visiblePersonIdsForGroup } from '../core/visibility.js';
 import { createConfirmationRequest } from '../core/confirmations.js';
 import { formatDateRu, weekdayOf } from '../core/time.js';
+import { logger } from '../config/logger.js';
 import type { JobExecutor, ScheduledJob } from './index.js';
 
 interface JobDeps {
   db: Db;
   sender: Sender;
+  bot: Bot;
+  persons: PersonsRepo;
+  groups: GroupsRepo;
 }
 
-function sendGroupSummary(
-  { db, sender }: JobDeps,
+async function sendGroupSummary(
+  deps: JobDeps,
   job: ScheduledJob,
   headerKind: 'today' | 'tomorrow',
-): Promise<void> | void {
+): Promise<void> {
   const { groupId, date } = JSON.parse(job.payload) as { groupId: string; date: string };
-  const group = db.prepare('SELECT * FROM groups WHERE id = ?').get(groupId) as Group | undefined;
+  const group = deps.db.prepare('SELECT * FROM groups WHERE id = ?').get(groupId) as
+    | Group
+    | undefined;
   if (!group || !group.active) return;
   if (headerKind === 'today' && !group.digest_enabled) return;
   if (headerKind === 'today' && !parseDigestWeekdays(group.digest_weekdays).includes(weekdayOf(date))) return;
   if (headerKind === 'tomorrow' && !group.reminder_enabled) return;
 
-  const personIds = visiblePersonIdsForGroup(db, group.id);
+  // Страховка перед рассылкой: убеждаемся, что владелец всё ещё в группе.
+  // Провал переводит группу в pending и отменяет отправку (в т.ч. при
+  // пропущенном событии ухода владельца).
+  const present = await isOwnerPresent(deps.bot, deps.persons, group.max_chat_id);
+  deps.groups.setOwnerPresent(group.max_chat_id, present);
+  if (!present) {
+    logger.info({ chatId: group.max_chat_id }, 'digest skipped: owner not in group');
+    return;
+  }
+
+  const personIds = visiblePersonIdsForGroup(deps.db, group.id);
   const eventTypes = headerKind === 'today' ? parseDigestEventTypes(group.digest_event_types) : undefined;
   const text = buildDaySummary(
-    db,
+    deps.db,
     date,
     { channelTz: group.timezone, headerKind },
     { personIds, eventTypes },
@@ -40,9 +59,9 @@ function sendGroupSummary(
   if (!text) {
     if (headerKind === 'today' && !group.digest_on_empty) return;
     if (headerKind === 'tomorrow') return;
-    return sender.sendText(group.max_chat_id, buildEmptyDayText(headerKind, date));
+    return deps.sender.sendText(group.max_chat_id, buildEmptyDayText(headerKind, date));
   }
-  return sender.sendText(group.max_chat_id, text);
+  return deps.sender.sendText(group.max_chat_id, text);
 }
 
 async function sendConfirmationRequest(

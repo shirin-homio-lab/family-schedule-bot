@@ -50,6 +50,10 @@ export function registerScheduleQuery(bot: Bot, deps: Deps): void {
     try {
       const group = deps.groups.getByChatId(chatId);
       if (group) {
+        if (!group.active || !group.owner_present) {
+          logger.info({ chatId }, 'schedule query in group without owner ignored');
+          return;
+        }
         const response = buildQueryResponse(
           deps.db,
           buildGroupScope(deps.db, group.id, group.timezone),
@@ -63,11 +67,7 @@ export function registerScheduleQuery(bot: Bot, deps: Deps): void {
       const userId = ctx.user?.user_id;
       const viewer = userId ? deps.persons.getByMaxUserId(userId) : undefined;
       if (!viewer || viewer.active !== 1 || viewer.binding_status !== 'active') {
-        await deps.sender.answerCallback(
-          ctx.callback.callback_id,
-          chatId,
-          'Доступ запрещен',
-        );
+        logger.info({ userId, chatId }, 'schedule query from unbound user ignored');
         return;
       }
       const response = buildQueryResponse(deps.db, buildPersonalScope(deps.db, viewer), payload);

@@ -116,23 +116,33 @@ describe('bot UX contract (contracts/bot-ux.md)', () => {
     groups.update(groupId, {
       buttons: { today: true, tomorrow: false, week: true, member_picker: false },
     });
+    persons.create({
+      name: 'Владелец',
+      role_label: 'владелец',
+      max_user_id: 42,
+      binding_status: 'active',
+      is_owner: true,
+    });
     let addedHandler: ((ctx: unknown) => Promise<void>) | undefined;
+    const sent: unknown[] = [];
     const bot = {
       on: (event: string, handler: (ctx: unknown) => Promise<void>) => {
         if (event === 'bot_added') addedHandler = handler;
       },
-    } as unknown as Bot;
-    const replies: unknown[][] = [];
-    registerGroupLifecycle(bot, groups);
-
-    await addedHandler!({
-      chatId: 100,
-      reply: async (...args: unknown[]) => {
-        replies.push(args);
+      api: {
+        getChatMembers: async () => ({ members: [{ user_id: 42 }] }),
       },
-    });
+    } as unknown as Bot;
+    const sender = {
+      sendKeyboard: async (chatId: number, text: string, rows: unknown[]) => {
+        sent.push({ chatId, text, rows });
+      },
+    } as never;
+    registerGroupLifecycle(bot, { groups, persons, sender });
 
-    const serializedReply = JSON.stringify(replies[0]);
+    await addedHandler!({ chatId: 100, user: { user_id: 42 } });
+
+    const serializedReply = JSON.stringify(sent[0]);
     expect(serializedReply).toContain('q:today');
     expect(serializedReply).not.toContain('q:tomorrow');
     expect(serializedReply).not.toContain('q:pick');

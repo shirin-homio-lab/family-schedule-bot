@@ -64,18 +64,18 @@ export interface Group {
   reminder_enabled: number;
   reminder_time: string;
   active: number;
+  owner_present: number;
   buttons: string;
 }
 
 export class GroupsRepo {
   constructor(private db: Db) {}
 
+  // Чистый upsert: активация — только через setOwnerPresent после проверки
+  // состава группы (гейтинг владельца).
   upsertByChatId(maxChatId: number): Group {
     const existing = this.getByChatId(maxChatId);
-    if (existing) {
-      this.db.prepare('UPDATE groups SET active = 1 WHERE id = ?').run(existing.id);
-      return this.getByChatId(maxChatId)!;
-    }
+    if (existing) return existing;
     const id = randomUUID();
     this.db.prepare('INSERT INTO groups (id, max_chat_id) VALUES (?, ?)').run(id, maxChatId);
     return this.getByChatId(maxChatId)!;
@@ -99,6 +99,16 @@ export class GroupsRepo {
 
   deactivate(maxChatId: number): void {
     this.db.prepare('UPDATE groups SET active = 0 WHERE max_chat_id = ?').run(maxChatId);
+  }
+
+  setOwnerPresent(maxChatId: number, present: boolean): void {
+    if (present) {
+      this.db
+        .prepare('UPDATE groups SET owner_present = 1, active = 1 WHERE max_chat_id = ?')
+        .run(maxChatId);
+    } else {
+      this.db.prepare('UPDATE groups SET owner_present = 0 WHERE max_chat_id = ?').run(maxChatId);
+    }
   }
 
   update(

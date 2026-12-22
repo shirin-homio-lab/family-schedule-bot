@@ -141,7 +141,7 @@ export function registerBinding(bot: Bot, deps: Deps): void {
     const code = (ctx as { startPayload?: string }).startPayload;
     const invite = code ? findUsableInvite(deps.db, code) : null;
     if (!invite) {
-      await ctx.reply('Доступ запрещен');
+      logger.info({ userId }, 'bot_started without usable invite ignored');
       return;
     }
 

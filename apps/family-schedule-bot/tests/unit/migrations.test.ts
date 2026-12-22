@@ -29,6 +29,7 @@ describe('006_spec_compliance migration', () => {
       '006_spec_compliance.sql',
       '007_recurrence_times.sql',
       '008_digest_filters.sql',
+      '009_groups_owner_gate.sql',
     ]);
     expect(
       db.prepare("SELECT 1 FROM pragma_table_info('scheduled_jobs') WHERE name = 'available_at'").get(),
@@ -80,9 +81,60 @@ describe('006_spec_compliance migration', () => {
     expect(runMigrations(db, migrationsDir)).toEqual([
       '007_recurrence_times.sql',
       '008_digest_filters.sql',
+      '009_groups_owner_gate.sql',
     ]);
     expect(
       db.prepare('SELECT start_time, end_time FROM event_recurrences WHERE id = ?').get('recurrence-1'),
     ).toEqual({ start_time: '18:00', end_time: '19:00' });
+  });
+});
+
+describe('009_groups_owner_gate migration', () => {
+  function baseThrough008() {
+    const db = openDatabase(':memory:');
+    db.exec('CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
+    for (const file of [
+      '001_persons_groups.sql',
+      '002_events.sql',
+      '003_holidays.sql',
+      '004_visibility.sql',
+      '005_confirmations_invites_jobs.sql',
+      '006_spec_compliance.sql',
+      '007_recurrence_times.sql',
+      '008_digest_filters.sql',
+    ]) {
+      db.exec(readFileSync(join(migrationsDir, file), 'utf8'));
+      db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, ?)').run(
+        file,
+        new Date().toISOString(),
+      );
+    }
+    return db;
+  }
+
+  it('keeps existing groups delivering while new groups start pending', () => {
+    const db = baseThrough008();
+    db.prepare("INSERT INTO groups (id, max_chat_id) VALUES ('g-existing', 100)").run();
+
+    expect(runMigrations(db, migrationsDir)).toEqual(['009_groups_owner_gate.sql']);
+
+    const existing = db.prepare('SELECT active, owner_present FROM groups WHERE id = ?').get('g-existing');
+    expect(existing).toEqual({ active: 1, owner_present: 1 });
+
+    const repo = new GroupsRepo(db);
+    const created = repo.upsertByChatId(200);
+    expect(created.owner_present).toBe(0);
+
+    repo.setOwnerPresent(200, true);
+    expect(db.prepare('SELECT owner_present, active FROM groups WHERE max_chat_id = 200').get()).toEqual({
+      owner_present: 1,
+      active: 1,
+    });
+
+    repo.setOwnerPresent(200, false);
+    expect(db.prepare('SELECT owner_present, active FROM groups WHERE max_chat_id = 200').get()).toEqual({
+      owner_present: 0,
+      active: 1,
+    });
   });
 });

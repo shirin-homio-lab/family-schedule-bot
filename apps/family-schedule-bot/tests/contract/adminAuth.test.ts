@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { openDatabase, runMigrations, type Db } from '../../src/storage/db.js';
 import { PersonsRepo } from '../../src/storage/repositories/persons.js';
-import { makeAdminGuard } from '../../src/admin-api/auth.js';
+import { makeAdminGuard, issueSession, SESSION_COOKIE } from '../../src/admin-api/auth.js';
 import type { AppConfig } from '../../src/config/index.js';
 
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), '../../migrations');
@@ -76,39 +76,63 @@ describe('admin api auth (SC-005)', () => {
       url: '/api/admin/session',
       headers: { 'x-max-initdata': makeInitData(222) },
     });
-    expect(stranger.statusCode).toBe(403);
+    expect(stranger.statusCode).toBe(404);
   });
 
-  it('rejects a non-owner with 403 and no data', async () => {
-    const res = await app.inject({
+  it('answers 404 for any unauthorized request without revealing the service', async () => {
+    const stranger = await app.inject({
       method: 'GET',
       url: '/api/probe',
       headers: { 'x-max-initdata': makeInitData(222) },
     });
-    expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'forbidden' });
-  });
+    expect(stranger.statusCode).toBe(404);
+    expect(stranger.json()).toEqual({ error: 'not_found' });
 
-  it('rejects a tampered hash with 401', async () => {
-    const res = await app.inject({
+    const tampered = await app.inject({
       method: 'GET',
       url: '/api/probe',
       headers: { 'x-max-initdata': makeInitData(OWNER_ID, { token: 'wrong-token' }) },
     });
-    expect(res.statusCode).toBe(401);
-  });
+    expect(tampered.statusCode).toBe(404);
 
-  it('rejects missing initData with 401', async () => {
-    const res = await app.inject({ method: 'GET', url: '/api/probe' });
-    expect(res.statusCode).toBe(401);
-  });
+    const missing = await app.inject({ method: 'GET', url: '/api/probe' });
+    expect(missing.statusCode).toBe(404);
 
-  it('rejects stale auth_date with 401', async () => {
-    const res = await app.inject({
+    const stale = await app.inject({
       method: 'GET',
       url: '/api/probe',
       headers: { 'x-max-initdata': makeInitData(OWNER_ID, { stale: true }) },
     });
-    expect(res.statusCode).toBe(401);
+    expect(stale.statusCode).toBe(404);
+  });
+
+  it('issues a session cookie to the owner and accepts it afterwards', async () => {
+    const first = await app.inject({
+      method: 'GET',
+      url: '/api/admin/session',
+      headers: { 'x-max-initdata': makeInitData(OWNER_ID) },
+    });
+    expect(first.statusCode).toBe(200);
+    const setCookie = first.headers['set-cookie'];
+    expect(setCookie).toBeDefined();
+    const cookie = String(Array.isArray(setCookie) ? setCookie[0] : setCookie).split(';')[0];
+    expect(cookie.startsWith(`${SESSION_COOKIE}=`)).toBe(true);
+
+    const followUp = await app.inject({ method: 'GET', url: '/api/probe', headers: { cookie } });
+    expect(followUp.statusCode).toBe(200);
+  });
+
+  it('rejects a tampered or expired session cookie with 404', async () => {
+    const cfg = { maxBotToken: TOKEN } as AppConfig;
+    const expired = `${SESSION_COOKIE}=${issueSession(cfg, OWNER_ID, -10)}`;
+    const res = await app.inject({ method: 'GET', url: '/api/probe', headers: { cookie: expired } });
+    expect(res.statusCode).toBe(404);
+
+    const forged = await app.inject({
+      method: 'GET',
+      url: '/api/probe',
+      headers: { cookie: `${SESSION_COOKIE}=9999999999.deadbeef` },
+    });
+    expect(forged.statusCode).toBe(404);
   });
 });

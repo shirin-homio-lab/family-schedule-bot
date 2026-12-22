@@ -24,24 +24,19 @@ type TabId = (typeof TABS)[number]['id'];
 
 export function App() {
   const [tab, setTab] = useState<TabId>('members');
-  const [access, setAccess] = useState<'loading' | 'allowed' | 'denied'>('loading');
+  const [access, setAccess] = useState<'loading' | 'allowed'>('loading');
   const Active = TABS.find((t) => t.id === tab)!.component;
 
   useEffect(() => {
     api<{ ok: boolean }>('/api/admin/session')
       .then(() => setAccess('allowed'))
-      .catch(() => setAccess('denied'));
+      .catch(() => setAccess('loading'));
   }, []);
 
-  if (access === 'loading') return <div className="muted">Проверка доступа…</div>;
-  if (access === 'denied') {
-    return (
-      <div>
-        <h1>Личное расписание</h1>
-        <div className="error">Доступ к админке есть только у владельца.</div>
-      </div>
-    );
-  }
+  // Сюда попадает только владелец с действительной сессией (раздача /app
+  // отдаёт приложение исключительно по cookie, API — 404 без неё). Если
+  // сессия пропала — не показываем никаких признаков сервиса.
+  if (access !== 'allowed') return <div className="muted"></div>;
 
   return (
     <div>
