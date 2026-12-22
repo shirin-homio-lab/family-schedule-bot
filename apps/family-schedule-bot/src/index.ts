@@ -71,6 +71,16 @@ async function main(): Promise<void> {
 
   const botInfo: { username?: string } = {};
   const app = Fastify({ logger: false });
+  // Маскировка: любой некорректный запрос (чужой content-type, битое тело)
+  // выглядит как 404 у незапущенного сервиса, а не как ошибка парсинга 415/400.
+  app.setErrorHandler((err, req, reply) => {
+    const status = err.statusCode ?? 500;
+    if (status === 400 || status === 415) {
+      return reply.code(404).send({ error: 'not_found' });
+    }
+    logger.error({ err: String(err), url: req.url }, 'request failed');
+    return reply.code(status).send({ error: 'internal_error' });
+  });
   // Снаружи сервис не светит ни одним маршрутом: healthcheck — только с localhost.
   registerHealthz(app);
   registerAdminApi(app, { cfg, db, persons, groups, scheduler, sender, botInfo });
