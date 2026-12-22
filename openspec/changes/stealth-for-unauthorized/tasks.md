@@ -19,9 +19,9 @@
 ## 4. Админка: bootstrap + cookie-сессия
 
 - [x] 4.1 Расширить `src/admin-api/auth.ts`: выдача подписанной cookie-сессии (HMAC от `cfg.maxBotToken`, ownerId + expiry) по валидному initData владельца; guard принимает cookie; отказ → 404 для всех случаев. Проверка: контрактный тест `tests/contract/adminAuth.test.ts` — 404 без initData, с чужим initData, с протухшей cookie; 200 владельцу.
-- [x] 4.2 Переделать `src/admin-api/static.ts`: корень → пустая заглушка; `POST /api/admin/session` → cookie + redirect на `/app`; `/app` и ассеты только с валидной cookie, иначе 404. Проверка: контрактный тест транспорта (`tests/contract/transport.test.ts` или новый `staticStealth.test.ts`) — чужой получает 404/пустоту на всех маршрутах, владелец с cookie получает приложение.
-- [x] 4.3 В `apps/family-schedule-admin` удалить экран «Доступ к админке есть только у владельца» из `App.tsx` и добавить bootstrap: чтение initData, запрос сессии, перенаправление в `/app`. Проверка: сборка `npm --prefix apps/family-schedule-admin run build` успешна; ручная проверка — открытие без MAX даёт пустую страницу.
-- [x] 4.4 Обновить `scripts/prepare-dist.mjs` для двухслойной сборки (заглушка в корень, SPA в `app/`). Проверка: `npm run build` из корня, структура `admin-dist/` соответствует D3.
+- [x] 4.2 Переделать `src/admin-api/static.ts` и отказы Admin API: shell SPA не содержит данных и отдаётся всем (вебвью MAX не сохраняет cookie из fetch — cookie-гейт документа невозможен), API без действительной сессии владельца → 404 для всех случаев. Проверка: контрактный тест `tests/contract/staticStealth.test.ts` — shell отдаётся, API/webhook/healthz → 404; чужой/протухший initData и cookie → 404 в `adminAuth.test.ts`.
+- [x] 4.3 В `apps/family-schedule-admin` удалить экран «Доступ к админке есть только у владельца» из `App.tsx`: постороннему — пустой экран, владельцу в MAX — вкладки (auth через `X-Max-InitData` на каждый запрос). Проверка: сборка `npm --prefix apps/family-schedule-admin run build` успешна; ручная проверка владельцем в MAX — админка открывается.
+- [x] 4.4 Обновить `scripts/prepare-dist.mjs` (shell в `admin-dist/`, rmSync перед копией). Проверка: `npm run build` из корня, структура `admin-dist/` соответствует D3.
 
 ## 5. Прочие признаки жизни
 

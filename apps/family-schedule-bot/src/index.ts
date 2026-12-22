@@ -89,7 +89,7 @@ async function main(): Promise<void> {
     (existsSync(join(appRoot, 'admin-dist'))
       ? join(appRoot, 'admin-dist')
       : join(appRoot, '..', 'family-schedule-admin', 'dist'));
-  registerStatic(app, { distDir: adminDist, cfg, persons });
+  registerStatic(app, adminDist);
 
   Object.assign(botInfo, await startTransport(bot, cfg, app));
   await app.listen({ port: cfg.port, host: '0.0.0.0' });
