@@ -1,6 +1,6 @@
 # Tasks: Семейный бот расписания для MAX
 
-**Input**: Design documents from `/specs/001-family-schedule-bot/`
+**Input**: Design documents from `/openspec/changes/archive/001-initial-family-schedule-bot/`
 
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
 

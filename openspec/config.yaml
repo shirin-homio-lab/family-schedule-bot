@@ -36,6 +36,17 @@ context: |
   6. Archive выполняй только после завершения задач и успешных проверок. После
      переноса в archive добавь в Git новые пути и обновлённые main-спецификации.
 
+  НУМЕРАЦИЯ CHANGE-ОВ. Каждый change получает последовательный номер в имени
+  каталога: `openspec/changes/<NNN>-<kebab-name>/`, где NNN — трёхзначный номер
+  по порядку создания (001, 002, ...). История проекта:
+  1. 001-initial-family-schedule-bot — первоначальная разработка (spec-kit),
+     архивирован в openspec/changes/archive/.
+  2. 002-refine-schedule-access-and-delivery — архивирован.
+  3. 003-stealth-for-unauthorized — архивирован.
+  4. 004-fix-bot-spec-compliance — активный.
+  Новый change ищи как max(NNN)+1 среди каталогов `openspec/changes/`
+  (включая archive/). Архивированные change-ы сохраняют свой номер.
+
 rules:
   proposal:
     - Противоречие требований — задай вопрос человеку.

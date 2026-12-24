@@ -119,6 +119,11 @@ export function createJobExecutor(deps: JobDeps): JobExecutor {
       case 'holiday_reminder':
         await sendHolidayReminder(deps, job);
         return;
+      case 'owner_notice': {
+        const { chatId, text } = JSON.parse(job.payload) as { chatId: number; text: string };
+        await deps.sender.sendText(chatId, text);
+        return;
+      }
       default:
         throw new Error(`Unknown job type: ${job.type}`);
     }

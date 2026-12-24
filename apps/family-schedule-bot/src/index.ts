@@ -8,6 +8,7 @@ import { openDatabase, runMigrations } from './storage/db.js';
 import { seedHolidaysIfEmpty } from './storage/seedHolidays.js';
 import { PersonsRepo } from './storage/repositories/persons.js';
 import { GroupsRepo } from './storage/repositories/groups.js';
+import { DialogsRepo } from './storage/repositories/dialogs.js';
 import { createBot, startTransport } from './bot/transport.js';
 import { Sender } from './bot/sender.js';
 import { registerGroupLifecycle } from './bot/handlers/groupLifecycle.js';
@@ -15,8 +16,10 @@ import { registerMenu, registerScheduleQuery } from './bot/handlers/scheduleQuer
 import { registerBinding } from './bot/handlers/binding.js';
 import { registerStrangerGuard } from './bot/handlers/stranger.js';
 import { registerConfirmations } from './bot/handlers/confirmations.js';
+import { registerNlChat } from './bot/handlers/nlChat.js';
 import { Scheduler } from './scheduler/index.js';
 import { createJobExecutor } from './scheduler/jobs.js';
+import { createLlmGateway } from './llm/gateway.js';
 import { registerAdminApi } from './admin-api/index.js';
 import { registerStatic } from './admin-api/static.js';
 import { registerHealthz } from './admin-api/healthz.js';
@@ -45,6 +48,7 @@ async function main(): Promise<void> {
   }
 
   const groups = new GroupsRepo(db);
+  const dialogs = new DialogsRepo(db);
   const bot = createBot(cfg);
   const sender = new Sender(bot);
 
@@ -65,8 +69,19 @@ async function main(): Promise<void> {
   registerConfirmations(bot, { db, persons, sender });
   registerMenu(bot, { db, groups, persons, sender });
   registerScheduleQuery(bot, { db, groups, persons, sender });
+  registerNlChat(bot, {
+    db,
+    persons,
+    groups,
+    dialogs,
+    sender,
+    gateway: createLlmGateway(cfg.llm),
+    writerTemperature: cfg.llm?.writerTemperature ?? 0.7,
+  });
 
-  const scheduler = new Scheduler(db, createJobExecutor({ db, sender, bot, persons, groups }));
+  const scheduler = new Scheduler(db, createJobExecutor({ db, sender, bot, persons, groups }), (now) =>
+    dialogs.deleteExpired(now),
+  );
   scheduler.start();
 
   const botInfo: { username?: string } = {};

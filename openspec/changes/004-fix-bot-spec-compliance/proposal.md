@@ -25,7 +25,7 @@
 
 ### Modified Capabilities
 
-Нет: основной каталог `openspec/specs/` пока пуст, исходные требования находятся в `specs/001-family-schedule-bot/`.
+Нет: исходные требования находятся в архивном change 001 — `openspec/changes/archive/001-initial-family-schedule-bot/`.
 
 ## Impact
 

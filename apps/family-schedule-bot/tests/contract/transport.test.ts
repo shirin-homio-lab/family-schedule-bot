@@ -12,6 +12,7 @@ const config: AppConfig = {
   databasePath: ':memory:',
   transport: 'webhook',
   port: 3000,
+  llm: null,
 };
 
 describe('MAX webhook transport', () => {

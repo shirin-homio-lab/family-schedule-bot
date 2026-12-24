@@ -1,3 +1,6 @@
+import type { LlmConfig } from '../llm/config.js';
+import { loadLlmConfig } from '../llm/config.js';
+
 export interface AppConfig {
   maxBotToken: string;
   maxWebhookSecret: string;
@@ -6,6 +9,7 @@ export interface AppConfig {
   databasePath: string;
   transport: 'webhook' | 'polling';
   port: number;
+  llm: LlmConfig | null;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -36,5 +40,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     databasePath: env.DATABASE_PATH ?? './data/family-schedule.db',
     transport,
     port: Number(env.PORT ?? (transport === 'webhook' ? 443 : 3000)),
+    llm: loadLlmConfig(env),
   };
 }

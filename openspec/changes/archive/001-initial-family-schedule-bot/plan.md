@@ -2,7 +2,7 @@
 
 **Branch**: `001-family-schedule-bot` | **Date**: 2026-12-04 | **Spec**: [spec.md](spec.md)
 
-**Input**: Feature specification from `/specs/001-family-schedule-bot/spec.md`
+**Input**: Feature specification from `/openspec/changes/archive/001-initial-family-schedule-bot/spec.md`
 
 ## Summary
 
@@ -70,7 +70,7 @@ HTTPS:443 с проверкой `X-Max-Bot-Api-Secret`, TLS-проверка н�
 ### Documentation (this feature)
 
 ```text
-specs/001-family-schedule-bot/
+openspec/changes/archive/001-initial-family-schedule-bot/
 ├── plan.md              # This file (/skill:speckit-plan command output)
 ├── research.md          # Phase 0 output (/skill:speckit-plan command)
 ├── data-model.md        # Phase 1 output (/skill:speckit-plan command)

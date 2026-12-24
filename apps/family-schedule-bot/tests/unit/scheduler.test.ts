@@ -5,6 +5,7 @@ import { openDatabase, runMigrations, type Db } from '../../src/storage/db.js';
 import { GroupsRepo } from '../../src/storage/repositories/groups.js';
 import { PersonsRepo } from '../../src/storage/repositories/persons.js';
 import { Scheduler, type ScheduledJob } from '../../src/scheduler/index.js';
+import { DialogsRepo } from '../../src/storage/repositories/dialogs.js';
 import { localToUtcIso } from '../../src/core/time.js';
 import { createJobExecutor } from '../../src/scheduler/jobs.js';
 
@@ -200,5 +201,19 @@ describe('Scheduler', () => {
       (db.prepare("SELECT status FROM confirmation_requests WHERE id = 'expired'").get() as { status: string })
         .status,
     ).toBe('expired');
+  });
+
+  it('runs the tick cleanup hook (expired dialog removal)', async () => {
+    const dialogs = new DialogsRepo(db);
+    const staleStart = new Date('2026-12-12T04:00:00.000Z');
+    const session = dialogs.startSession(100, 'person-1', 'draft', {}, staleStart);
+    const seen: string[] = [];
+    const scheduler = new Scheduler(db, async () => {}, (now) => {
+      seen.push(now.toISOString());
+      dialogs.deleteExpired(now);
+    });
+    await scheduler.tick(new Date('2026-12-12T05:00:00.000Z'));
+    expect(seen).toEqual(['2026-12-12T05:00:00.000Z']);
+    expect(dialogs.getById(session.id)).toBeUndefined();
   });
 });

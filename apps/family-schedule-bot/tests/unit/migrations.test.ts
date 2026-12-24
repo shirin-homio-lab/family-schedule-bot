@@ -30,6 +30,8 @@ describe('006_spec_compliance migration', () => {
       '007_recurrence_times.sql',
       '008_digest_filters.sql',
       '009_groups_owner_gate.sql',
+      '010_dialog_sessions.sql',
+      '011_owner_notice_job.sql',
     ]);
     expect(
       db.prepare("SELECT 1 FROM pragma_table_info('scheduled_jobs') WHERE name = 'available_at'").get(),
@@ -82,6 +84,8 @@ describe('006_spec_compliance migration', () => {
       '007_recurrence_times.sql',
       '008_digest_filters.sql',
       '009_groups_owner_gate.sql',
+      '010_dialog_sessions.sql',
+      '011_owner_notice_job.sql',
     ]);
     expect(
       db.prepare('SELECT start_time, end_time FROM event_recurrences WHERE id = ?').get('recurrence-1'),
@@ -116,7 +120,11 @@ describe('009_groups_owner_gate migration', () => {
     const db = baseThrough008();
     db.prepare("INSERT INTO groups (id, max_chat_id) VALUES ('g-existing', 100)").run();
 
-    expect(runMigrations(db, migrationsDir)).toEqual(['009_groups_owner_gate.sql']);
+    expect(runMigrations(db, migrationsDir)).toEqual([
+      '009_groups_owner_gate.sql',
+      '010_dialog_sessions.sql',
+      '011_owner_notice_job.sql',
+    ]);
 
     const existing = db.prepare('SELECT active, owner_present FROM groups WHERE id = ?').get('g-existing');
     expect(existing).toEqual({ active: 1, owner_present: 1 });

@@ -7,7 +7,7 @@ import { logger } from '../config/logger.js';
 
 export interface ScheduledJob {
   id: string;
-  type: 'digest' | 'evening_reminder' | 'confirmation_request' | 'holiday_reminder';
+  type: 'digest' | 'evening_reminder' | 'confirmation_request' | 'holiday_reminder' | 'owner_notice';
   payload: string;
   run_at: string;
   available_at: string | null;
@@ -29,6 +29,7 @@ export class Scheduler {
   constructor(
     private db: Db,
     private execute: JobExecutor,
+    private cleanup?: (now: Date) => void,
   ) {}
 
   ensureJobsForDate(group: Group, localDate: string): void {
@@ -97,6 +98,7 @@ export class Scheduler {
     this.ticking = true;
     try {
       this.ensureJobs(now);
+      this.cleanup?.(now);
       this.db
         .prepare("UPDATE confirmation_requests SET status = 'expired' WHERE status = 'sent' AND deadline <= ?")
         .run(now.toISOString());
